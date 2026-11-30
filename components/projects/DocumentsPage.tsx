@@ -11,7 +11,7 @@ import { LINK_ROLE_LABELS, type LinkRole } from '@/lib/projects/rules';
 interface Doc {
   id: number; title: string; source: string; visibility: 'invite' | 'public'; mimeType: string; createdBy: string; createdAt: string | null;
   projectId: number; projectName: string; archived: boolean; canDelete: boolean; pinned: boolean;
-  canOpen: boolean; canSetAccess: boolean; linkRole: LinkRole; inDrive: boolean; canEdit: boolean;
+  canOpen: boolean; canSetAccess: boolean; linkRole: LinkRole; inDrive: boolean; canEdit: boolean; linkOn?: boolean;
   shared?: boolean;   // outside the project: only this document was shared with them
 }
 
@@ -123,7 +123,7 @@ export default function DocumentsPage({ refreshKey, onOpenProject }: { refreshKe
                   {d.archived && <p className="mt-1 text-xs" style={{ color: 'var(--cn-text-muted)' }}>Completed project</p>}
                 </td><td>
                 {d.visibility === 'invite'
-                  ? <Pill tone="blue"><Lock className="w-3 h-3 mr-1" /> Members only</Pill>
+                  ? <Pill tone="blue"><Lock className="w-3 h-3 mr-1" /> Members only{d.linkOn ? ` + link · ${LINK_ROLE_LABELS[d.linkRole]}` : ''}</Pill>
                   : <Pill><Link2 className="w-3 h-3 mr-1" /> Anyone with link{d.inDrive ? ` · ${LINK_ROLE_LABELS[d.linkRole]}` : ''}</Pill>}
                 {!d.canOpen && <span className="ml-1"><Pill tone="muted"><Lock className="w-3 h-3 mr-1" /> No access</Pill></span>}
                 </td><td>

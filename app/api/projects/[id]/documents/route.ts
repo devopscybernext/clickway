@@ -17,6 +17,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       templateId: str('templateId'), url: str('url'), upload: file instanceof File ? file : null,
       permissions: str('permissions'),
       linkRole: str('linkRole'),
+      linkOn: str('linkOn'),
     });
     return { ...result, message: 'Document added.' };
   });

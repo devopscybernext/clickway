@@ -3,13 +3,14 @@
 import { useState } from 'react';
 import { postJson, Button, Modal, Notice, Field, inputClass, inputStyle } from './shared';
 import { LINK_ROLES, LINK_ROLE_LABELS, type LinkRole } from '@/lib/projects/rules';
+import { LinkOption } from './DocumentAccess';
 
 // Editing a document (the person who added it, Super Admin, HM and Mod): its title, who can open it,
 // and for "Anyone with the link" whether the link lets people view or edit. A document added as a
 // pasted link (not copied into the project's Drive) can only be renamed.
 
 export interface EditableDocument {
-  id: number; title: string; visibility: 'invite' | 'public'; linkRole: LinkRole; inDrive: boolean;
+  id: number; title: string; visibility: 'invite' | 'public'; linkRole: LinkRole; inDrive: boolean; linkOn?: boolean;
 }
 
 export default function DocumentEditModal({ doc, onClose, onSaved }: {
@@ -18,6 +19,7 @@ export default function DocumentEditModal({ doc, onClose, onSaved }: {
   const [title, setTitle] = useState(doc.title);
   const [visibility, setVisibility] = useState(doc.visibility);
   const [linkRole, setLinkRole] = useState<LinkRole>(doc.linkRole);
+  const [linkOn, setLinkOn] = useState(!!doc.linkOn);   // members only, plus anyone with the link
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -28,7 +30,7 @@ export default function DocumentEditModal({ doc, onClose, onSaved }: {
       : 'Make this document open to anyone with the link? Anyone who has the link will be able to ' + (linkRole === 'writer' ? 'edit' : 'view') + ' it.')) return;
     setBusy(true);
     setError('');
-    const r = await postJson(`/api/project-documents/${doc.id}`, { title: title.trim(), visibility, linkRole }, 'PATCH');
+    const r = await postJson(`/api/project-documents/${doc.id}`, { title: title.trim(), visibility, linkRole, linkOn: visibility === 'invite' && linkOn }, 'PATCH');
     setBusy(false);
     if (!r.success) { setError(r.error!); return; }
     onSaved(String(r.message ?? 'Document saved.'), typeof r.note === 'string' ? r.note : undefined);
@@ -66,6 +68,9 @@ export default function DocumentEditModal({ doc, onClose, onSaved }: {
               {LINK_ROLES.map(r => <option key={r} value={r}>{r === 'writer' ? 'Edit (Editor)' : 'View (Viewer)'}</option>)}
             </select>
           </Field>
+        )}
+        {visibility === 'invite' && (
+          <LinkOption value={{ on: linkOn, role: linkRole }} onChange={v => { setLinkOn(v.on); setLinkRole(v.role); }} disabled={busy} unavailable={!doc.inDrive} />
         )}
         {visibility === 'public' && doc.inDrive && linkRole === 'reader' && (
           <p className="text-xs" style={{ color: 'var(--cn-text-muted)' }}>You and Super Admin, HM and Mod can still edit it.</p>

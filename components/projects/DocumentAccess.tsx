@@ -47,6 +47,40 @@ export function AccessTable({ rows, onChange, disabled }: { rows: AccessRow[]; o
 
 export const permissionsOf = (rows: AccessRow[]) => rows.map(r => ({ userId: r.userId, level: r.level }));
 
+// "Project members only" documents: also let anyone with the link open it, as a viewer or an editor.
+// Members keep their own level; anyone whose level is No access can still use the link.
+export interface LinkSetting { on: boolean; role: 'reader' | 'writer' }
+export function LinkOption({ value, onChange, disabled, unavailable }: {
+  value: LinkSetting; onChange: (v: LinkSetting) => void; disabled?: boolean; unavailable?: boolean;
+}) {
+  return (
+    <div className="rounded-xl border p-4 space-y-3" style={{ borderColor: value.on ? 'var(--cn-accent)' : 'var(--cn-border)', background: 'var(--cn-bg-input)' }}>
+      <label className={`flex items-start gap-3 ${unavailable ? '' : 'cursor-pointer'}`}>
+        <input type="checkbox" checked={value.on} disabled={disabled || unavailable} onChange={e => onChange({ ...value, on: e.target.checked })}
+          className="mt-0.5 w-4 h-4 accent-[#FE4A23] cursor-pointer" />
+        <span>
+          <span className="block text-sm font-semibold" style={{ color: 'var(--cn-text-primary)' }}>Also give access to anyone with the link</span>
+          <span className="block text-xs mt-0.5" style={{ color: 'var(--cn-text-muted)' }}>
+            {unavailable
+              ? 'This document links to a file outside the project\'s Drive, so its link sharing is set in Google.'
+              : 'Members keep the access chosen for them; anyone who has the link (inside or outside the project) can also open it.'}
+          </span>
+        </span>
+      </label>
+      {value.on && !unavailable && (
+        <div className="flex flex-wrap items-center gap-2 pl-7">
+          <span className="text-xs font-semibold" style={{ color: 'var(--cn-text-primary)' }}>People with the link can</span>
+          <select value={value.role} disabled={disabled} onChange={e => onChange({ ...value, role: e.target.value as 'reader' | 'writer' })} aria-label="Link access"
+            className="h-9 rounded-lg border px-3 text-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#FE4A23]/30" style={{ ...inputStyle, width: '9rem' }}>
+            <option value="reader">View (Viewer)</option>
+            <option value="writer">Edit (Editor)</option>
+          </select>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // People outside the project given access to this one document
 interface Guest { userId: number; name: string; email: string; level: DocLevel; removed?: boolean }
 interface Candidate { id: number; name: string; email: string; role: string }
@@ -62,6 +96,8 @@ export function DocumentAccessModal({ documentId, title, onClose, onSaved }: {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [addId, setAddId] = useState('');
   const [addLevel, setAddLevel] = useState<DocLevel>('viewer');
+  const [link, setLink] = useState<LinkSetting>({ on: false, role: 'reader' });
+  const [linkInDrive, setLinkInDrive] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -72,6 +108,9 @@ export function DocumentAccessModal({ documentId, title, onClose, onSaved }: {
       setRows(r.people as AccessRow[]);
       setGuests((r.guests as Guest[]) ?? []);
       setCandidates((r.candidates as Candidate[]) ?? []);
+      const l = r.link as { on?: boolean; role?: string; inDrive?: boolean } | undefined;
+      setLink({ on: !!l?.on, role: l?.role === 'writer' ? 'writer' : 'reader' });
+      setLinkInDrive(l?.inDrive !== false);
     })();
   }, [documentId]);
 
@@ -93,7 +132,7 @@ export function DocumentAccessModal({ documentId, title, onClose, onSaved }: {
       ...permissionsOf(rows),
       ...guests.map(g => ({ userId: g.userId, level: g.removed ? 'none' : g.level })),
     ];
-    const r = await postJson(`/api/project-documents/${documentId}/access`, { permissions }, 'PUT');
+    const r = await postJson(`/api/project-documents/${documentId}/access`, { permissions, ...(linkInDrive ? { link } : {}) }, 'PUT');
     setBusy(false);
     if (!r.success) { setError(r.error!); return; }
     onSaved(String(r.message), typeof r.note === 'string' ? r.note : undefined);
@@ -111,7 +150,8 @@ export function DocumentAccessModal({ documentId, title, onClose, onSaved }: {
           ? !error && <div className="flex justify-center py-8"><span className="w-6 h-6 border-2 border-[#FE4A23]/30 border-t-[#FE4A23] rounded-full animate-spin" /></div>
           : (
             <>
-              <p className="text-xs font-semibold" style={{ color: 'var(--cn-text-primary)' }}>Project members</p>
+              <LinkOption value={link} onChange={setLink} disabled={busy} unavailable={!linkInDrive} />
+              <p className="text-xs font-semibold pt-2" style={{ color: 'var(--cn-text-primary)' }}>Project members</p>
               <AccessTable rows={rows} disabled={busy} onChange={(id, level) => setRows(list => list && list.map(x => (x.userId === id ? { ...x, level } : x)))} />
 
               <div className="space-y-3 pt-2">

@@ -69,6 +69,7 @@ export const PROJECT_TABLES_SQL: string[] = [
   \`source_type\` ENUM('template','upload','url') NOT NULL,
   \`visibility\` ENUM('public','invite') NOT NULL DEFAULT 'invite',
   \`link_role\` ENUM('reader','writer') NOT NULL DEFAULT 'reader',
+  \`link_on\` TINYINT(1) NOT NULL DEFAULT 0,
   \`creation_key\` CHAR(36) NOT NULL,
   \`created_by\` INT UNSIGNED NULL,
   \`created_by_name\` VARCHAR(191) NULL,
@@ -190,6 +191,13 @@ export async function ensureProjectSchema(pool: mysql.Pool): Promise<void> {
   );
   if (!linkRole.length) {
     await pool.query("ALTER TABLE `doc_documents` ADD COLUMN `link_role` ENUM('reader','writer') NOT NULL DEFAULT 'reader' AFTER `visibility`");
+  }
+  // "Project members only" documents that anyone with the link can also open (added later)
+  const [linkOn] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'doc_documents' AND COLUMN_NAME = 'link_on'"
+  );
+  if (!linkOn.length) {
+    await pool.query("ALTER TABLE `doc_documents` ADD COLUMN `link_on` TINYINT(1) NOT NULL DEFAULT 0 AFTER `link_role`");
   }
   // One Creator per project, the person who created it: anyone else who was made a Creator becomes an Editor.
   await pool.query(

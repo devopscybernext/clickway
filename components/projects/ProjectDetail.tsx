@@ -14,7 +14,7 @@ interface Detail {
   project: { id: number; name: string; client: string; platform: string; website: string; description: string; status: ProjectStatus; archived: boolean; driveFolderUrl: string; createdBy: string; createdAt: string | null };
   access: ProjectAccess; canManage: boolean; canAdd: boolean; fullAccess: boolean;
   members: Member[];
-  documents: { id: number; title: string; source: string; visibility: 'invite' | 'public'; mimeType: string; template: string; createdBy: string; createdAt: string | null; pendingSharing: boolean; canDelete: boolean; pinned: boolean; myLevel: DocLevel | 'link'; canOpen: boolean; canSetAccess: boolean; linkRole: LinkRole; inDrive: boolean; canEdit: boolean }[];
+  documents: { id: number; title: string; source: string; visibility: 'invite' | 'public'; mimeType: string; template: string; createdBy: string; createdAt: string | null; pendingSharing: boolean; canDelete: boolean; pinned: boolean; myLevel: DocLevel | 'link'; canOpen: boolean; canSetAccess: boolean; linkRole: LinkRole; inDrive: boolean; canEdit: boolean; linkOn?: boolean }[];
   people: Person[];
   requests: AccessRequest[];
   templates: TemplateOption[];
@@ -162,7 +162,7 @@ export default function ProjectDetail({ projectId, onBack, onChanged, openMember
                     </p>
                   </div>
                   {d.visibility === 'invite'
-                    ? <Pill tone="blue"><Lock className="w-3 h-3 mr-1" /> Members only</Pill>
+                    ? <Pill tone="blue"><Lock className="w-3 h-3 mr-1" /> Members only{d.linkOn ? ` + link · ${LINK_ROLE_LABELS[d.linkRole]}` : ''}</Pill>
                     : <Pill><Link2 className="w-3 h-3 mr-1" /> Anyone with link{d.inDrive ? ` · ${LINK_ROLE_LABELS[d.linkRole]}` : ''}</Pill>}
                   {d.pendingSharing && data.canManage && <Pill tone="amber">Sharing pending</Pill>}
                   {!d.canOpen && <Pill tone="muted"><Lock className="w-3 h-3 mr-1" /> No access</Pill>}

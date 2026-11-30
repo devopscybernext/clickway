@@ -29,6 +29,8 @@ export async function loadAlwaysEditors(c: Pick<Conn, 'query'>): Promise<Set<str
 // ('link'); for "Project members only" documents see the list above. People outside the project can be
 // given Viewer or Editor on one "Project members only" document (guests: a doc_document_permissions
 // row without project membership); that opens only that document, not the project.
+// A "Project members only" document can also be opened by anyone with its link (link_on, at link_role):
+// members whose own level is No access then open it through the link ('link') and get no Google grant.
 export type EffectiveLevel = DocLevel | 'link';
 export function effectiveLevel(
   doc: Record<string, unknown>,   // a doc_documents row: needs visibility and created_by
@@ -40,7 +42,8 @@ export function effectiveLevel(
   }
   if (doc.visibility !== 'invite') return 'link';
   if (person.full || Number(doc.created_by) === person.id) return 'editor';
-  return override ?? defaultDocLevel(person.access!);
+  const level = override ?? defaultDocLevel(person.access!);
+  return level === 'none' && Number(doc.link_on) === 1 ? 'link' : level;
 }
 
 // The levels set on these documents, as "<document id>:<user id>" → level
@@ -74,7 +77,7 @@ export async function syncDocumentSharing(
 
   // Who should hold access now
   const [docs] = await c.query<Row[]>(
-    `SELECT d.id, d.project_id, d.drive_file_id, d.visibility, d.link_role, d.created_by FROM doc_documents d
+    `SELECT d.id, d.project_id, d.drive_file_id, d.visibility, d.link_role, d.link_on, d.created_by FROM doc_documents d
       WHERE (d.visibility = 'invite' OR d.link_role = 'reader') AND d.drive_file_id IS NOT NULL ${where.length ? 'AND ' + where.join(' AND ') : ''}`,
     values
   );
@@ -198,7 +201,7 @@ export async function syncDocumentSharing(
 // Opening a document: checks the person may see it, makes sure their Google account has the right
 // Drive role on a restricted document (when their account has an email), and returns the document's link.
 export async function openDocument(c: Conn, actor: Actor, documentId: number): Promise<string> {
-  const [rows] = await c.query<Row[]>('SELECT id, project_id, document_url, drive_file_id, visibility, link_role, created_by FROM doc_documents WHERE id = ?', [documentId]);
+  const [rows] = await c.query<Row[]>('SELECT id, project_id, document_url, drive_file_id, visibility, link_role, link_on, created_by FROM doc_documents WHERE id = ?', [documentId]);
   const doc = rows[0];
   if (!doc) throw new ProjectError('This document no longer exists.', 404);
   const access = await projectAccess(actor, Number(doc.project_id), c);
@@ -219,7 +222,8 @@ export async function openDocument(c: Conn, actor: Actor, documentId: number): P
   // On a view-only link document, the person who added it and full access get a Google editor grant
   const linkEditor = doc.visibility !== 'invite' && doc.link_role === 'reader' && !!doc.drive_file_id
     && (isAlways || canAlwaysEdit(doc, actor.id, actor.policy.full, access));
-  if ((doc.visibility === 'invite' || linkEditor) && actor.email) {
+  // Opening through the link (No access, but the link is on) needs no grant
+  if (((doc.visibility === 'invite' && (lvl !== 'link' || isAlways)) || linkEditor) && actor.email) {
     if (!doc.drive_file_id) throw new ProjectError('This document is unavailable.');
     if (isAlways) {
       // An always editor: make sure they are a Drive editor, through their own ledger

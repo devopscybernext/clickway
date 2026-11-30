@@ -192,7 +192,7 @@ export async function getProject(actor: Actor, projectId: number) {
     [projectId]
   );
   const [documents] = await db.query<Row[]>(
-    `SELECT d.id, d.title, d.source_type, d.visibility, d.link_role, d.drive_file_id, d.mime_type, d.created_by, d.created_by_name, d.created_at, t.name AS template_name,
+    `SELECT d.id, d.title, d.source_type, d.visibility, d.link_role, d.link_on, d.drive_file_id, d.mime_type, d.created_by, d.created_by_name, d.created_at, t.name AS template_name,
             (SELECT level FROM doc_document_permissions dp WHERE dp.document_id = d.id AND dp.user_id = ?) AS my_level,
             (SELECT COUNT(*) FROM doc_document_access a WHERE a.document_id = d.id AND a.status = 'pending') AS pending,
             EXISTS (SELECT 1 FROM doc_pins pin WHERE pin.user_id = ? AND pin.kind = 'document' AND pin.item_id = d.id) AS pinned
@@ -339,7 +339,11 @@ export interface NewDocument {
   templateId?: string; url?: string; upload?: File | null;
   permissions?: string;   // "Project members only": JSON [{ userId, level }] for this document
   linkRole?: string;      // "Anyone with the link": 'reader' (view) or 'writer' (edit)
+  linkOn?: string;        // "Project members only" that anyone with the link can also open: '1'
 }
+
+// "Project members only" documents: also open to anyone with the link?
+const linkOnInput = (value: unknown) => value === true || value === 1 || value === '1' || value === 'true';
 
 function linkRoleInput(value: unknown): LinkRole {
   const role = value === undefined || value === null || value === '' ? 'reader' : String(value);
@@ -400,6 +404,7 @@ export async function addDocument(actor: Actor, projectId: number, input: NewDoc
   if (!['template', 'upload', 'url'].includes(mode)) throw new ProjectError('Choose a template, an upload or a link.');
   const permissions = visibility === 'invite' ? parsePermissions(input.permissions) : new Map<number, DocLevel>();
   const linkRole = linkRoleInput(input.linkRole);
+  const linkOn = visibility === 'invite' && linkOnInput(input.linkOn);
   await requireProject(actor, projectId, 'add');
 
   const url = mode === 'url' ? webUrl(text(input.url, 'Document link', 2048, true), 'Document link') : null;
@@ -446,17 +451,19 @@ export async function addDocument(actor: Actor, projectId: number, input: NewDoc
         parent, name: title, key: `document:${key}`,
         ...(template ? { sourceUrl: String(template.source_url) } : mode === 'url' ? { sourceUrl: url! } : { upload: upload! }),
       });
-      if (visibility === 'invite') await protectPrivateFile(saved.id);
-      else await makePublic(saved.id, linkRole);
+      if (visibility === 'invite') {
+        await protectPrivateFile(saved.id);
+        if (linkOn) await makePublic(saved.id, linkRole);   // members by their level, plus anyone with the link
+      } else await makePublic(saved.id, linkRole);
     }
 
     await c.beginTransaction();
     let documentId: number;
     try {
       const [res] = await c.query<mysql.ResultSetHeader>(
-        `INSERT INTO doc_documents (project_id, template_id, title, drive_file_id, document_url, mime_type, source_type, visibility, link_role, creation_key, created_by, created_by_name)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [projectId, template ? Number(template.id) : null, title, saved?.id ?? null, saved?.url ?? url, saved?.mimeType ?? null, mode, visibility, linkRole, key, actor.id, actor.name]
+        `INSERT INTO doc_documents (project_id, template_id, title, drive_file_id, document_url, mime_type, source_type, visibility, link_role, link_on, creation_key, created_by, created_by_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [projectId, template ? Number(template.id) : null, title, saved?.id ?? null, saved?.url ?? url, saved?.mimeType ?? null, mode, visibility, linkRole, linkOn && saved ? 1 : 0, key, actor.id, actor.name]
       );
       documentId = res.insertId;
       await storePermissions(c, actor, projectId, documentId, actor.id, permissions);
@@ -478,7 +485,7 @@ export async function addDocument(actor: Actor, projectId: number, input: NewDoc
 // the document, and the project's Creators who can edit it themselves (a Creator set to No access or
 // Viewer on this document can't change it).
 async function requireDocumentAccessManager(actor: Actor, documentId: number, c: Conn) {
-  const [rows] = await c.query<Row[]>('SELECT id, project_id, title, visibility, created_by FROM doc_documents WHERE id = ?', [documentId]);
+  const [rows] = await c.query<Row[]>('SELECT id, project_id, title, visibility, link_role, link_on, drive_file_id, created_by FROM doc_documents WHERE id = ?', [documentId]);
   const doc = rows[0];
   if (!doc) throw new ProjectError('This document no longer exists.', 404);
   const access = await requireProject(actor, Number(doc.project_id), 'view', c);
@@ -510,6 +517,8 @@ export async function getDocumentAccess(actor: Actor, documentId: number) {
     const outside = everyone.filter(x => !fullIds.has(x.id) && !memberIds.has(x.id) && x.id !== Number(doc.created_by));
     return {
       document: { id: documentId, title: String(doc.title) },
+      // Anyone with the link can also open it (on), as a viewer or an editor (role)
+      link: { on: Number(doc.link_on) === 1, role: doc.link_role === 'writer' ? 'writer' : 'reader', inDrive: !!doc.drive_file_id },
       // People outside the project who can open this one document
       guests: outside
         .filter(x => { const l = guestLevel(x.id); return l && l !== 'none'; })
@@ -538,6 +547,19 @@ export async function saveDocumentAccess(actor: Actor, documentId: number, body:
     const doc = await requireDocumentAccessManager(actor, documentId, c);
     const before = await documentLevels(c, doc);
     await storePermissions(c, actor, Number(doc.project_id), documentId, Number(doc.created_by), wanted);
+    // Anyone with the link: on or off, viewer or editor
+    if (body.link && typeof body.link === 'object') {
+      const link = body.link as { on?: unknown; role?: unknown };
+      const on = linkOnInput(link.on), role = linkRoleInput(link.role);
+      const wasOn = Number(doc.link_on) === 1;
+      if (on !== wasOn || (on && role !== doc.link_role)) {
+        if (!doc.drive_file_id) throw new ProjectError("This document is a link to a file outside the project's Drive, so its link sharing is set in Google.");
+        if (on) await makePublic(String(doc.drive_file_id), role);
+        else await removePublic(String(doc.drive_file_id));
+        await c.query('UPDATE doc_documents SET link_on = ?, link_role = ? WHERE id = ?', [on ? 1 : 0, role, documentId]);
+        await logChange(c, actor, 'doc_documents', documentId, 'Link access', wasOn ? String(doc.link_role) : 'off', on ? role : 'off');
+      }
+    }
     await logChange(c, actor, 'doc_documents', documentId, 'Document access', null, JSON.stringify([...wanted]));
     // Each person whose level on this document changed is told
     const after = await documentLevels(c, doc);
@@ -695,9 +717,10 @@ export async function updateDocument(actor: Actor, documentId: number, body: Rec
   const visibility = String(body.visibility ?? '');
   if (!['public', 'invite'].includes(visibility)) throw new ProjectError('Choose who can open the document.');
   const linkRole = linkRoleInput(body.linkRole);
+  const linkOn = visibility === 'invite' && linkOnInput(body.linkOn);
   return withConnection(c => withLock(c, SHARING_LOCK, async () => {
     const [rows] = await c.query<Row[]>(
-      `SELECT d.id, d.project_id, d.title, d.visibility, d.link_role, d.drive_file_id, d.created_by,
+      `SELECT d.id, d.project_id, d.title, d.visibility, d.link_role, d.link_on, d.drive_file_id, d.created_by,
               p.name AS project_name, p.drive_folder_id, p.private_drive_folder_id, p.creation_key
          FROM doc_documents d JOIN doc_projects p ON p.id = d.project_id WHERE d.id = ?`,
       [documentId]
@@ -711,7 +734,8 @@ export async function updateDocument(actor: Actor, documentId: number, body: Rec
     const fileId = doc.drive_file_id ? String(doc.drive_file_id) : null;
     const projectId = Number(doc.project_id);
     const visibilityChanged = visibility !== doc.visibility;
-    if (!fileId && (visibilityChanged || (visibility === 'public' && linkRole !== doc.link_role))) {
+    const wasLinkOn = doc.visibility === 'invite' && Number(doc.link_on) === 1;
+    if (!fileId && (visibilityChanged || (visibility === 'public' && linkRole !== doc.link_role) || linkOn !== wasLinkOn)) {
       throw new ProjectError("This document is a link to a file outside the project's Drive, so its sharing can't be changed here. Only its title can.");
     }
 
@@ -731,15 +755,17 @@ export async function updateDocument(actor: Actor, documentId: number, body: Rec
         }
       }
       if (folder || title !== doc.title) await updateFile(fileId, { name: title !== doc.title ? title : undefined, folder });
-      if (visibility === 'public') await makePublic(fileId, linkRole);
+      if (visibility === 'public' || linkOn) await makePublic(fileId, linkRole);
+      else if (wasLinkOn && !visibilityChanged) await removePublic(fileId);   // members only again
     }
 
-    await c.query('UPDATE doc_documents SET title = ?, visibility = ?, link_role = ? WHERE id = ?', [title, visibility, linkRole, documentId]);
+    await c.query('UPDATE doc_documents SET title = ?, visibility = ?, link_role = ?, link_on = ? WHERE id = ?', [title, visibility, linkRole, linkOn ? 1 : 0, documentId]);
     await c.query('UPDATE doc_projects SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', [projectId]);
     await logChange(c, actor, 'doc_documents', documentId, 'Document edited',
       JSON.stringify({ title: doc.title, visibility: doc.visibility, linkRole: doc.link_role }), JSON.stringify({ title, visibility, linkRole }));
     const sharing = await syncDocumentSharing(c, { documentId }, { recheck: visibilityChanged });
-    const what = visibility === 'public' ? `Anyone with the link can ${linkRole === 'writer' ? 'edit' : 'view'} it.` : 'Only project members can open it.';
+    const what = visibility === 'public' ? `Anyone with the link can ${linkRole === 'writer' ? 'edit' : 'view'} it.`
+      : linkOn ? `Project members by their access, and anyone with the link can ${linkRole === 'writer' ? 'edit' : 'view'} it.` : 'Only project members can open it.';
     return { message: `Document saved. ${what}`, note: sharingNote(sharing), linkLabel: LINK_ROLE_LABELS[linkRole] };
   }));
 }
@@ -779,6 +805,7 @@ export async function deleteDocument(actor: Actor, documentId: number) {
 function documentExtras(d: Row, full: boolean, actorId: number) {
   return {
     linkRole: (d.link_role === 'writer' ? 'writer' : 'reader') as LinkRole,
+    linkOn: d.visibility === 'invite' && Number(d.link_on) === 1,   // members only, plus anyone with the link
     inDrive: !!d.drive_file_id,                                   // false: a pasted link kept as it is
     canEdit: full || Number(d.created_by) === actorId,            // the Edit popup
   };
@@ -789,7 +816,7 @@ export async function listDocuments(actor: Actor) {
   const scope = projectScope(actor);
   const full = actor.policy.full;
   const [rows] = await pool().query<Row[]>(
-    `SELECT d.id, d.title, d.source_type, d.visibility, d.link_role, d.drive_file_id, d.mime_type, d.created_by, d.created_by_name, d.created_at,
+    `SELECT d.id, d.title, d.source_type, d.visibility, d.link_role, d.link_on, d.drive_file_id, d.mime_type, d.created_by, d.created_by_name, d.created_at,
             p.id AS project_id, p.name AS project_name, p.is_archived,
             (SELECT access_level FROM doc_project_members x WHERE x.project_id = p.id AND x.user_id = ?) AS my_access,
             (SELECT level FROM doc_document_permissions dp WHERE dp.document_id = d.id AND dp.user_id = ?) AS my_level,

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Modal, Field, Button, Notice, inputClass, inputStyle, newKey, api } from './shared';
 import { UPLOAD_ACCEPT, MAX_UPLOAD_BYTES } from '@/lib/projects/formats';
-import { AccessTable, permissionsOf, rowsFromMembers, type AccessRow } from './DocumentAccess';
+import { AccessTable, LinkOption, permissionsOf, rowsFromMembers, type AccessRow, type LinkSetting } from './DocumentAccess';
 import type { Member } from './ProjectMembers';
 
 export interface TemplateOption { id: number; name: string; category: string; platform: string; mimeType: string }
@@ -38,6 +38,7 @@ export default function DocumentFormModal({ projectId, templates, members = [], 
   const [error, setError] = useState('');
   const [step, setStep] = useState<'details' | 'access'>('details');
   const [access, setAccess] = useState<AccessRow[]>(() => rowsFromMembers(members));
+  const [inviteLink, setInviteLink] = useState<LinkSetting>({ on: false, role: 'reader' });
 
   const check = (): boolean => {
     setError('');
@@ -66,7 +67,10 @@ export default function DocumentFormModal({ projectId, templates, members = [], 
     if (source === 'template') form.set('templateId', templateId);
     if (source === 'url') form.set('url', url);
     if (source === 'upload' && file) form.set('upload', file);
-    if (visibility === 'invite') form.set('permissions', JSON.stringify(permissionsOf(access)));
+    if (visibility === 'invite') {
+      form.set('permissions', JSON.stringify(permissionsOf(access)));
+      if (inviteLink.on) { form.set('linkOn', '1'); form.set('linkRole', inviteLink.role); }
+    }
     setBusy(true);
     const r = await api(`/api/projects/${projectId}/documents`, { method: 'POST', body: form });
     setBusy(false);
@@ -83,6 +87,7 @@ export default function DocumentFormModal({ projectId, templates, members = [], 
             Choose each member&apos;s access to it. This only applies to this document; Members start with No access.
           </p>
           <AccessTable rows={access} disabled={busy} onChange={(id, level) => setAccess(list => list.map(x => (x.userId === id ? { ...x, level } : x)))} />
+          <LinkOption value={inviteLink} onChange={setInviteLink} disabled={busy} />
           {error && <Notice kind="error">{error}</Notice>}
           <div className="flex flex-wrap justify-between gap-2 border-t pt-5 border-[var(--cn-border)]">
             <Button onClick={() => setStep('details')} disabled={busy}>Back</Button>
