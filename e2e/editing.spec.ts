@@ -57,7 +57,7 @@ test('Tasks Assigned: a new task can be assigned and its status changed', async 
 
 test("Leave Status: changing a person's leave is saved, then put back", async ({ page }) => {
   await login(page, USERS.admin);
-  await openPage(page, 'Leave Status');
+  await openPage(page, 'Cybernext InHouse', 'Leave Status');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
 
   // Columns: photo, Name, (Department), Leave Status

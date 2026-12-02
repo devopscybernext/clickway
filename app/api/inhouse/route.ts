@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifySession, COOKIE_NAME } from '@/lib/session';
 import { fetchSheetData, fetchSheetTabNames } from '@/lib/dataStore';
 import { INHOUSE_SHEET_ID } from '@/lib/config';
-import { canSeeInHouseFull } from '@/lib/auth';
+import { canSeeInternal, canSeeMaintenance } from '@/lib/auth';
 
 export const runtime = 'nodejs';
 
@@ -16,7 +16,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
 
-  const full = canSeeInHouseFull(user.role);
+  const maintenanceToo = canSeeMaintenance(user.role);   // Super Admin, HM, Mod, PMs, Web Admin, the Web team
+  const internal = canSeeInternal(user.role);  // Super Admin, HM and Mod: Websites, Case Studies, Documentations
 
   try {
     const tabs = await fetchSheetTabNames(INHOUSE_SHEET_ID);
@@ -35,9 +36,11 @@ export async function GET(req: NextRequest) {
     };
 
     const brandKit = await load(brandKitTab);
-    if (!full) return NextResponse.json({ success: true, brandKit });
+    const maintenance = maintenanceToo ? await load('Maintenance') : undefined;
+    const maintenancePart = maintenance ? { maintenance } : {};
+    if (!internal) return NextResponse.json({ success: true, ...maintenancePart, brandKit });
     const [websites, caseStudies, documentations] = await Promise.all([load(websitesTab), load(caseStudiesTab), load(documentationsTab)]);
-    return NextResponse.json({ success: true, websites, caseStudies, brandKit, documentations });
+    return NextResponse.json({ success: true, websites, caseStudies, ...maintenancePart, brandKit, documentations });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     return NextResponse.json({ success: false, error: message }, { status: 500 });

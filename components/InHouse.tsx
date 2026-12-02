@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Search, AlertCircle, X, Upload } from 'lucide-react';
+import { Search, AlertCircle, X, Upload, Plus } from 'lucide-react';
 import { MultiSelect } from './FilteredDataTable';
 import InHouseUpload from './InHouseUpload';
 import EntryEditModal, { EntryActions, EditToggle, DeleteConfirm, ExportButton } from './EntryEditModal';
 
-export type InHouseSubTab = 'websites' | 'case-studies' | 'brand-kit' | 'documentations';
+export type InHouseSubTab = 'websites' | 'case-studies' | 'maintenance' | 'brand-kit' | 'documentations';
 
 interface Row { [key: string]: string | number }
 interface TabData { headers: string[]; data: Row[] }
@@ -39,6 +39,12 @@ const FILTERS: Partial<Record<InHouseSubTab, { label: string; column: string }[]
     { label: 'Name', column: 'website name' },
     { label: 'Platform', column: 'platform' },
     { label: 'Industry', column: 'industry' },
+    { label: 'Status', column: 'status' },
+  ],
+  'maintenance': [
+    { label: 'Name', column: 'name' },
+    { label: 'Platform', column: 'platform' },
+    { label: 'Category', column: 'category' },
     { label: 'Status', column: 'status' },
   ],
   'case-studies': [
@@ -114,14 +120,20 @@ function Tag({ children }: { children: string }) {
 // Status pill, top right: green for Live, red for anything else
 function StatusPill({ status }: { status: string }) {
   if (!status) return null;
-  const live = status.toLowerCase() === 'live';
+  // Live and Complete are green, In Progress blue, In Review purple, Pending amber; anything else (Not working, Expired...) red
+  const s = status.toLowerCase();
+  const tone = s === 'live' || s === 'complete' ? { bg: '#1db210', dot: '#44ff2a' }
+    : s === 'in progress' ? { bg: '#2563eb', dot: '#93c5fd' }
+    : s === 'in review' ? { bg: '#7c3aed', dot: '#c4b5fd' }
+    : s === 'pending' ? { bg: '#d97706', dot: '#fcd34d' }
+    : { bg: '#d81010', dot: '#ff5c5c' };
   return (
     <span
       className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold mt-1"
-      style={live ? { background: '#1db210', color: '#fff' } : { background: '#d81010', color: '#fff' }}
+      style={{ background: tone.bg, color: '#fff' }}
       title={status}
     >
-      <span className="w-1.5 h-1.5 rounded-full" style={{ background: live ? '#44ff2a' : '#ff5c5c' }} />
+      <span className="w-1.5 h-1.5 rounded-full" style={{ background: tone.dot }} />
       {status}
     </span>
   );
@@ -204,6 +216,24 @@ function CaseStudyCard({ row, headers, onEdit, onDelete }: { row: Row; headers: 
   );
 }
 
+// Maintenance: the websites we look after under a plan. A name and status, what we do for it (Short Description), the
+// Visit Website and Doc File buttons, and the Platform and Category.
+function MaintenanceCard({ row, headers, onEdit, onDelete }: { row: Row; headers: string[]; onEdit?: () => void; onDelete?: () => void }) {
+  const desc = cell(row, headers, 'short description');
+  return (
+    <article className={cardClass} style={cardStyle}>
+      <CardTop name={cell(row, headers, 'name')} status={cell(row, headers, 'status')} />
+      {desc ? <Blurb>{desc}</Blurb> : <Blurb>{`We look after ${cell(row, headers, 'name')}.`}</Blurb>}
+      <div className="flex flex-wrap gap-2">
+        <LinkButton href={safeUrl(cell(row, headers, 'website link'))} label="Visit Website" primary />
+        <LinkButton href={safeUrl(cell(row, headers, 'doc file'))} label="Doc File" />
+        {onEdit && onDelete && <span className="ml-auto self-center"><EntryActions name={cell(row, headers, 'name')} onEdit={onEdit} onDelete={onDelete} /></span>}
+      </div>
+      <CardTags tags={[cell(row, headers, 'platform'), cell(row, headers, 'category')].filter(meaningful)} />
+    </article>
+  );
+}
+
 // Brand Kit and Documentations: a name, where the link goes, and one Open button
 function LinkCardItem({ row, headers, what, onEdit, onDelete }: { row: Row; headers: string[]; what: string; onEdit?: () => void; onDelete?: () => void }) {
   return (
@@ -233,6 +263,7 @@ interface Props {
 export default function InHouse({ subTab, refreshKey, canUpload = false, canEdit = false }: Props) {
   const [websites, setWebsites] = useState<TabData | null>(null);
   const [caseStudies, setCaseStudies] = useState<TabData | null>(null);
+  const [maintenance, setMaintenance] = useState<TabData | null>(null);
   const [brandKit, setBrandKit] = useState<TabData | null>(null);
   const [documentations, setDocumentations] = useState<TabData | null>(null);
   const [error, setError] = useState('');
@@ -240,6 +271,7 @@ export default function InHouse({ subTab, refreshKey, canUpload = false, canEdit
   const [uploading, setUploading] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
+  const [adding, setAdding] = useState(false);     // the form for a new entry is open
   const [editMode, setEditMode] = useState(false);   // the Edit button at the top: while on, every card shows its pencil
   const [reloadKey, setReloadKey] = useState(0);
   // chosen values per filter, remembered separately for each sub-tab
@@ -255,6 +287,7 @@ export default function InHouse({ subTab, refreshKey, canUpload = false, canEdit
         setError('');
         setWebsites(json.websites);
         setCaseStudies(json.caseStudies);
+        setMaintenance(json.maintenance ?? { headers: [], data: [] });
         setBrandKit(json.brandKit ?? { headers: [], data: [] });
         setDocumentations(json.documentations ?? { headers: [], data: [] });
       })
@@ -262,7 +295,7 @@ export default function InHouse({ subTab, refreshKey, canUpload = false, canEdit
     return () => { cancelled = true; };
   }, [refreshKey, reloadKey]);
 
-  const tab = { 'websites': websites, 'case-studies': caseStudies, 'brand-kit': brandKit, 'documentations': documentations }[subTab];
+  const tab = { 'websites': websites, 'case-studies': caseStudies, 'maintenance': maintenance, 'brand-kit': brandKit, 'documentations': documentations }[subTab];
   const filters = FILTERS[subTab] ?? [];
   const picked = chosen[subTab] ?? {};
   const setPicked = (column: string, values: string[]) => setChosen(prev => ({ ...prev, [subTab]: { ...(prev[subTab] ?? {}), [column]: values } }));
@@ -294,6 +327,7 @@ export default function InHouse({ subTab, refreshKey, canUpload = false, canEdit
 
   const COPY: Record<InHouseSubTab, { title: string; blurb: string }> = {
     'websites': { title: 'Websites', blurb: 'Every website Cybernext has built or manages.' },
+    'maintenance': { title: 'Maintenance', blurb: 'The websites we look after under a maintenance plan.' },
     'case-studies': { title: 'Case Studies', blurb: 'Our live portfolio, with the website and the case study page for each.' },
     'brand-kit': { title: 'Brand Kit', blurb: 'Logos, fonts, colours and the other brand files.' },
     'documentations': { title: 'Documentations', blurb: 'Company documents and research.' },
@@ -309,20 +343,9 @@ export default function InHouse({ subTab, refreshKey, canUpload = false, canEdit
             {blurb}{tab ? ` Showing ${rows.length} of ${tab.data.length}.` : ''}
           </p>
         </div>
+        {/* One orange button only (Add New). Left to right: search | the whole list (Export, Upload) | the entries (Edit, Add New) */}
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-        {canEdit && tab && <ExportButton title={title} fileName={`cybernext-${subTab}`} headers={tab.headers} rows={tab.data} />}
-        {canEdit && <EditToggle on={editMode} onChange={setEditMode} />}
-        {canUpload && (
-          <button
-            onClick={() => setUploading(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer transition-all text-xs font-semibold shrink-0"
-            style={{ background: 'var(--cn-accent)', color: '#fff', border: '1px solid var(--cn-accent)' }}
-          >
-            <Upload className="w-3.5 h-3.5" />
-            Upload Excel
-          </button>
-        )}
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full sm:w-64">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--cn-text-muted)' }} />
           <input
             value={query}
@@ -333,6 +356,29 @@ export default function InHouse({ subTab, refreshKey, canUpload = false, canEdit
             style={{ background: 'var(--cn-bg-input)', color: 'var(--cn-text-primary)', borderColor: 'var(--cn-border)' }}
           />
         </div>
+        {(canEdit || canUpload) && <span className="hidden sm:block w-px h-6 mx-1" style={{ background: 'var(--cn-border)' }} aria-hidden />}
+        {canEdit && tab && <ExportButton title={title} fileName={`cybernext-${subTab}`} headers={tab.headers} rows={tab.data} />}
+        {canUpload && (
+          <button
+            onClick={() => setUploading(true)}
+            title="Add many entries at once from an Excel sheet"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer transition-all text-xs font-semibold shrink-0"
+            style={{ background: 'var(--cn-bg-input)', color: 'var(--cn-text-primary)', border: '1px solid var(--cn-border)' }}
+          >
+            <Upload className="w-3.5 h-3.5" />
+            Upload Excel
+          </button>
+        )}
+        {canEdit && <span className="hidden sm:block w-px h-6 mx-1" style={{ background: 'var(--cn-border)' }} aria-hidden />}
+        {canEdit && <EditToggle on={editMode} onChange={setEditMode} />}
+        {canEdit && (
+          <button onClick={() => setAdding(true)} data-testid="add-entry" title="Add one new entry by filling in a form"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer transition-all text-xs font-semibold shrink-0"
+            style={{ background: 'var(--cn-accent)', color: '#fff', border: '1px solid var(--cn-accent)' }}>
+            <Plus className="w-3.5 h-3.5" />
+            Add New
+          </button>
+        )}
         </div>
       </div>
 
@@ -344,6 +390,10 @@ export default function InHouse({ subTab, refreshKey, canUpload = false, canEdit
           onClose={() => setEditing(null)}
           onSaved={() => setReloadKey(k => k + 1)}
         />
+      )}
+
+      {adding && (
+        <EntryEditModal kind={subTab} row={null} initial={subTab === 'maintenance' ? { Status: 'Pending', Category: 'Monthly' } : subTab === 'websites' || subTab === 'case-studies' ? { Status: 'Live' } : {}} onClose={() => setAdding(false)} onSaved={() => setReloadKey(k => k + 1)} />
       )}
 
       {deleting && tab && (
@@ -402,6 +452,7 @@ export default function InHouse({ subTab, refreshKey, canUpload = false, canEdit
             const onEdit = canEdit && editMode ? () => setEditing(r) : undefined;
             const onDelete = canEdit && editMode ? () => setDeleting(r) : undefined;
             return subTab === 'websites' ? <WebsiteCard key={key} row={r} headers={tab.headers} onEdit={onEdit} onDelete={onDelete} />
+              : subTab === 'maintenance' ? <MaintenanceCard key={key} row={r} headers={tab.headers} onEdit={onEdit} onDelete={onDelete} />
               : subTab === 'case-studies' ? <CaseStudyCard key={key} row={r} headers={tab.headers} onEdit={onEdit} onDelete={onDelete} />
               : <LinkCardItem key={key} row={r} headers={tab.headers} what={subTab === 'brand-kit' ? 'the Cybernext brand kit' : 'the team documentation'} onEdit={onEdit} onDelete={onDelete} />;
           })}

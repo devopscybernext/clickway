@@ -12,7 +12,7 @@ const inputStyle = { background: 'var(--cn-bg-input)', color: 'var(--cn-text-pri
 
 export default function EntryEditModal({ kind, row, initial, onClose, onSaved }: {
   kind: EditKind;
-  row: number;                                // the entry's __row handle
+  row: number | null;                         // the entry's __row handle; null = a new entry is being added
   initial: Record<string, string>;            // its current values by column name
   onClose: () => void;
   onSaved: () => void;
@@ -26,7 +26,7 @@ export default function EntryEditModal({ kind, row, initial, onClose, onSaved }:
   const save = async () => {
     setBusy(true); setError(''); setErrors({});
     try {
-      const res = await fetch('/api/inhouse/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, row, values }) });
+      const res = await fetch('/api/inhouse/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, action: row === null ? 'add' : undefined, row, values }) });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) { setError(json.error || 'Could not save.'); setErrors(json.errors ?? {}); return; }
       onSaved();
@@ -40,10 +40,10 @@ export default function EntryEditModal({ kind, row, initial, onClose, onSaved }:
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-label={`Edit ${def.label}`} className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border shadow-2xl" style={{ background: 'var(--cn-bg-card)', borderColor: 'var(--cn-border)' }}>
+      <div role="dialog" aria-label={`${row === null ? 'Add' : 'Edit'} ${def.label}`} className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border shadow-2xl" style={{ background: 'var(--cn-bg-card)', borderColor: 'var(--cn-border)' }}>
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b" style={{ borderColor: 'var(--cn-border)' }}>
           <h3 className="flex items-center gap-2 font-semibold text-base" style={{ color: 'var(--cn-text-primary)' }}>
-            <Pencil className="w-4 h-4" style={{ color: 'var(--cn-accent)' }} /> Edit {def.label}
+            <Pencil className="w-4 h-4" style={{ color: 'var(--cn-accent)' }} /> {row === null ? 'Add' : 'Edit'} {def.label}
           </h3>
           <button onClick={onClose} aria-label="Close" className="p-1 rounded-lg cursor-pointer" style={{ color: 'var(--cn-text-muted)' }}><X className="w-4 h-4" /></button>
         </div>
@@ -76,7 +76,7 @@ export default function EntryEditModal({ kind, row, initial, onClose, onSaved }:
           {error && <p role="alert" className="text-xs" style={{ color: '#ef4444' }}>{error}</p>}
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer border" style={{ background: 'var(--cn-bg-input)', color: 'var(--cn-text-primary)', borderColor: 'var(--cn-border)' }}>Cancel</button>
-            <button type="submit" disabled={busy} className="px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer disabled:opacity-60" style={{ background: 'var(--cn-accent)', color: '#fff' }}>{busy ? 'Saving…' : 'Save'}</button>
+            <button type="submit" disabled={busy} className="px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer disabled:opacity-60" style={{ background: 'var(--cn-accent)', color: '#fff' }}>{busy ? 'Saving…' : row === null ? 'Add' : 'Save'}</button>
           </div>
         </form>
       </div>
@@ -87,7 +87,7 @@ export default function EntryEditModal({ kind, row, initial, onClose, onSaved }:
 // The Edit button at the top of a page: while it is on, every entry shows its pencil. Super Admin and HM only.
 export function EditToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <button onClick={() => onChange(!on)} aria-pressed={on} data-testid="edit-toggle"
+    <button onClick={() => onChange(!on)} aria-pressed={on} data-testid="edit-toggle" title={on ? 'Hide the edit and delete buttons' : 'Show an edit and a delete button on every entry'}
       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer transition-all text-xs font-semibold shrink-0"
       style={on
         ? { background: 'var(--cn-accent)', color: '#fff', border: '1px solid var(--cn-accent)' }
@@ -117,7 +117,7 @@ export function ExportButton({ title, fileName, headers, rows }: { title: string
     }
   };
   return (
-    <button onClick={() => void run()} disabled={busy} data-testid="export-excel"
+    <button onClick={() => void run()} disabled={busy} data-testid="export-excel" title="Download this whole list as an Excel file"
       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer transition-all text-xs font-semibold shrink-0 disabled:opacity-60"
       style={{ background: 'var(--cn-bg-input)', color: 'var(--cn-text-primary)', border: '1px solid var(--cn-border)' }}>
       <Download className="w-3.5 h-3.5" />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { Fragment, useState, useSyncExternalStore } from 'react';
 import { CalendarOff, Menu, X, ChevronDown, PanelLeftClose, PanelLeftOpen, Globe, Megaphone, Briefcase, Wrench, ShieldCheck, Building2, CircleHelp, FolderKanban } from 'lucide-react';
 import { AuthUser, SheetId, Team, NavLeaf, isNavParent, getNavItems, getSheetLabel, TOP_BAR_MENUS } from '@/lib/auth';
 import { memberPhoto } from '@/lib/memberColors';
@@ -204,11 +204,14 @@ export default function Sidebar({ selectedSheet, selectedTeam, selectedPmSubTab,
               </button>
               {open && !compact && (
                 <div className="mt-0.5 ml-4 pl-3 space-y-0.5" style={{ borderLeft: '1px solid var(--cn-border)' }}>
-                  {item.children.map(leaf => {
+                  {item.children.map((leaf, idx) => {
                     const active = isLeafActive(leaf);
+                    // a heading above the first page of a group (Documentations, Tools)
+                    const heading = leaf.group && leaf.group !== item.children[idx - 1]?.group ? leaf.group : null;
                     return (
+                      <Fragment key={`${leaf.id}-${leaf.team ?? ''}-${leaf.subTab ?? ''}`}>
+                      {heading && <p className="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-widest" style={{ color: 'var(--cn-text-faint)' }}>{heading}</p>}
                       <button
-                        key={`${leaf.id}-${leaf.team ?? ''}-${leaf.subTab ?? ''}`}
                         onClick={() => { onSheetChange(leaf); setMobileOpen(false); }}
                         className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all text-left cursor-pointer"
                         style={{
@@ -224,6 +227,7 @@ export default function Sidebar({ selectedSheet, selectedTeam, selectedPmSubTab,
                           <span className="ml-auto w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'var(--cn-accent)' }} />
                         )}
                       </button>
+                      </Fragment>
                     );
                   })}
                 </div>

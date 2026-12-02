@@ -64,6 +64,16 @@ const INHOUSE_FULL_ROLES: Role[] = ['HM', 'Admin', 'admin', 'high', 'akash'];
 export function canSeeInHouseFull(role: Role): boolean {
   return INHOUSE_FULL_ROLES.includes(role);
 }
+// Cybernext InHouse > Internal (Websites, Case Studies, Documentations): Super Admin, HM and Mod.
+export function canSeeInternal(role: Role): boolean {
+  return ADMIN_TIER_ROLES.includes(role);
+}
+// Cybernext InHouse > Maintenance (the websites we look after): Super Admin, HM, Mod, the Project Managers, Web Admin and the
+// Web team. Marketing Admin and the Marketing team do not get it. Only Super Admin and HM can change it (canEditInHouseEntries).
+const MAINTENANCE_ROLES: Role[] = ['Admin', 'HM', 'Mod', 'PMWebAdmin', 'PMMarketingAdmin', 'WebAdmin', 'WebTeam', 'admin', 'high', 'akash', 'mod', 'pm', 'resource'];
+export function canSeeMaintenance(role: Role): boolean {
+  return MAINTENANCE_ROLES.includes(role);
+}
 // Admin Portal (add / edit / remove accounts): HM and Admin only, the same two
 // roles as the full InHouse. The page, the profile menu and /api/admin-users all
 // use this one check.
@@ -160,6 +170,7 @@ export interface NavLeaf {
   id: SheetId;
   team?: Team;
   subTab?: string;
+  group?: string;   // a heading shown above this page in the side panel (and over the pages after it, until the next heading)
   tabs?: NavLeaf[]; // Cybernext InHouse: the sub pages of this page, shown as tabs on it
   label?: string; // overrides SHEET_LABELS — needed once one sheet id backs several leaves (PM Projects, Tools)
 }
@@ -225,49 +236,21 @@ const PM_PROJECTS_FULL: NavLeaf[] = [
   ...PM_PROJECTS_ADMIN,
   { id: '11', subTab: 'mine', label: 'My Projects' },
 ];
-const TOOLS_CHILDREN: NavLeaf[] = [
-  { id: '14', subTab: 'clock', label: 'Clock Room' },
-  { id: '14', subTab: 'holiday', label: 'Holiday Calendar' },
-  { id: '14', subTab: 'ai', label: 'AI Tools' },
-];
-// The three tools (Clock Room, Holiday Calendar, AI Tools) live inside Cybernext InHouse, for every
-// role. They are page '14', which the Tools page (components/ClockRoom etc.) renders.
-// Cybernext's own portfolio: websites we built / manage, and our case studies.
-// Read-only. Everyone gets Brand Kit; the rest is HM / Admin only (see
-// canSeeInHouseFull, which the API and the page also use).
-// NextBot ("coming soon" for now) is always the last sub-tab.
-const INHOUSE_BRAND_KIT: NavLeaf = { id: '17', subTab: 'brand-kit', label: 'Brand Kit' };
-const INHOUSE_NEXTBOT: NavLeaf = { id: '17', subTab: 'nextbot', label: 'NextBot' };
-const INHOUSE_FULL_CHILDREN: NavLeaf[] = [
+// The side panel has one Cybernext InHouse section. Inside it:
+//   Internal            one page with the tabs Websites, Case Studies, Documentations (Super Admin, HM and Mod)
+//   Documentations      Brand Kit, Project Documents, Maintenance (see canSeeMaintenance), Holiday Calendar, Leave Status (where the role has it)
+//   Tools               Clock Room, AI Tools
+// The pages are added in withInHouseExtras below; the headings come from `group`.
+export const BUSINESS_DEV = 'Cybernext InHouse';
+const BD_FULL: NavItem = { label: BUSINESS_DEV, children: [] };
+const BD_LIMITED: NavItem = BD_FULL;
+const INTERNAL_TABS: NavLeaf[] = [
   { id: '17', subTab: 'websites', label: 'Websites' },
   { id: '17', subTab: 'case-studies', label: 'Case Studies' },
-  INHOUSE_BRAND_KIT,
   { id: '17', subTab: 'documentations', label: 'Documentations' },
-  ...TOOLS_CHILDREN,
-  INHOUSE_NEXTBOT,
 ];
-const INHOUSE_LIMITED_CHILDREN: NavLeaf[] = [INHOUSE_BRAND_KIT, ...TOOLS_CHILDREN];
-
-// Cybernext InHouse: a sidebar section with two pages. Each page shows its sub pages as tabs:
-//   Internal           Websites, Case Studies, Brand Kit, Documentations, Holiday Calendar
-//   Tools              Clock Room, AI Tools, NextBot
-// A role gets only the tabs it may open (full InHouse, or the limited set); a page with none is left out.
-export const BUSINESS_DEV = 'Cybernext InHouse';
-const BD_PAGES: { label: string; tabs: [SheetId, string][] }[] = [
-  { label: 'Internal', tabs: [['17', 'websites'], ['17', 'case-studies'], ['17', 'brand-kit'], ['17', 'documentations'], ['14', 'holiday']] },
-  { label: 'Tools', tabs: [['14', 'clock'], ['14', 'ai'], ['17', 'nextbot']] },
-];
-function businessDevFrom(children: NavLeaf[]): NavParent {
-  const pages: NavLeaf[] = [];
-  for (const p of BD_PAGES) {
-    const tabs = p.tabs.map(([id, sub]) => children.find(c => c.id === id && c.subTab === sub)).filter((c): c is NavLeaf => !!c);
-    if (tabs.length > 0) pages.push({ id: tabs[0].id, subTab: tabs[0].subTab, label: p.label, tabs });
-  }
-  return { label: BUSINESS_DEV, children: pages };
-}
-const BD_FULL: NavItem = businessDevFrom(INHOUSE_FULL_CHILDREN);
-const BD_LIMITED: NavItem = businessDevFrom(INHOUSE_LIMITED_CHILDREN);
-const LEAVE_STATUS: NavLeaf = { id: '2' };
+const INTERNAL_PAGE: NavLeaf = { id: '17', subTab: 'websites', label: 'Internal', tabs: INTERNAL_TABS };
+const LEAVE_STATUS: NavLeaf = { id: '2', label: 'Leave Status' };
 // User Details (Username/Role/Display Name/Email) editor — HM/Admin/Mod
 // (and their legacy aliases) only, never PM-tier/team-admin/individual
 // roles, since it can change anyone's access level. It has no sidebar entry any
@@ -356,24 +339,35 @@ const HELP_NAV_ADMIN: NavItem = {
 //   My Projects   the projects the person is in, with My Documents as a sub-tab (needs Projects access,
 //                 set in Admin Portal → Projects)
 //   Templates     full access only (Super Admin and HM by default)
-// Leave Status, for the roles that have it, is the last page of Cybernext InHouse.
+// Maintenance (Super Admin and HM), Brand Kit and Holiday Calendar come after Documents. Leave Status, for the roles that have it, is the last page of Cybernext InHouse.
 type DocumentsLevel = 'none' | 'member' | 'full';
 const ALL_PROJECTS_TAB: NavLeaf = { id: '21', subTab: 'all', label: 'All Projects' };
 const MY_PROJECTS_TAB: NavLeaf = { id: '21', subTab: 'projects', label: 'My Projects' };
 const DOCUMENTS_TEMPLATES_TAB: NavLeaf = { id: '21', subTab: 'templates', label: 'Templates' };
 const documentsPage = (level: DocumentsLevel): NavLeaf => level === 'none'
-  ? { id: '21', subTab: 'all', label: 'Documents', tabs: [ALL_PROJECTS_TAB] }
-  : { id: '21', subTab: 'projects', label: 'Documents', tabs: [ALL_PROJECTS_TAB, MY_PROJECTS_TAB, ...(level === 'full' ? [DOCUMENTS_TEMPLATES_TAB] : [])] };
+  ? { id: '21', subTab: 'all', label: 'Project Documents', tabs: [ALL_PROJECTS_TAB] }
+  : { id: '21', subTab: 'projects', label: 'Project Documents', tabs: [ALL_PROJECTS_TAB, MY_PROJECTS_TAB, ...(level === 'full' ? [DOCUMENTS_TEMPLATES_TAB] : [])] };
 const PROJECTS_FULL_ROLES: Role[] = ['Admin', 'admin', 'HM', 'high', 'akash'];
 const isDocumentsPage = (leaf: NavLeaf) => leaf.id === '21';
 const withInHouseExtras = (nav: Record<Role, NavItem[]>): Record<Role, NavItem[]> =>
   Object.fromEntries((Object.keys(nav) as Role[]).map(role => {
     const items = nav[role];
     const hasLeave = items.some(i => !isNavParent(i) && i.id === LEAVE_STATUS.id);
-    const extras: NavLeaf[] = [documentsPage(PROJECTS_FULL_ROLES.includes(role) ? 'full' : 'member'), ...(hasLeave ? [LEAVE_STATUS] : [])];
-    return [role, items
+    const page = (id: SheetId, subTab: string, label: string, extra: Partial<NavLeaf> = {}): NavLeaf => ({ id, subTab, label, tabs: [{ id, subTab, label }], ...extra });
+    const children: NavLeaf[] = [
+      ...(canSeeInternal(role) ? [{ id: '17' as SheetId, subTab: 'websites', label: 'Internal', tabs: INTERNAL_TABS }] : []),
+      page('17', 'brand-kit', 'Brand Kit', { group: 'Documentations' }),
+      documentsPage(PROJECTS_FULL_ROLES.includes(role) ? 'full' : 'member'),
+      ...(canSeeMaintenance(role) ? [page('17', 'maintenance', 'Maintenance')] : []),
+      page('14', 'holiday', 'Holiday Calendar'),
+      ...(hasLeave ? [LEAVE_STATUS] : []),
+      { id: '14' as SheetId, subTab: 'clock', label: 'Clock Room', group: 'Tools' },
+      { id: '14' as SheetId, subTab: 'ai', label: 'AI Tools' },
+    ];
+    const kept = items
       .filter(i => isNavParent(i) || i.id !== LEAVE_STATUS.id)
-      .map(i => (isNavParent(i) && i.label === BUSINESS_DEV ? { ...i, children: [...i.children, ...extras] } : i))];
+      .map(i => (isNavParent(i) && i.label === BUSINESS_DEV ? { ...i, children: [...i.children, ...children] } : i));
+    return [role, kept];
   })) as Record<Role, NavItem[]>;
 
 const withHelp = (nav: Record<Role, NavItem[]>): Record<Role, NavItem[]> =>
@@ -414,14 +408,14 @@ export const SHEET_LABELS: Record<SheetId, string> = {
   '10': 'Individual Analysis',
   '11': 'PM Projects',
   '12': 'Team Bandwidth',
-  '14': 'Cybernext InHouse',
+  '14': 'Tools',
   '15': 'Admin Portal',
   '16': 'Report',
   '17': 'Cybernext InHouse',
   '18': 'Help',
   '19': 'Import Data',
   '20': 'Dashboard',
-  '21': 'Documents',
+  '21': 'Project Documents',
 };
 
 export function getSheetLabel(id: SheetId, role: Role): string {
@@ -433,9 +427,9 @@ export function getSheetLabel(id: SheetId, role: Role): string {
 // The sidebar's top-level order, the same for every role (a role simply lacks the
 // items it can't open). The page a role lands on after login is the first page of
 // this menu too (getFirstNavLeaf).
-const MENU_ORDER = ['PM Projects', 'Marketing', 'Web', 'Leave Status', 'Cybernext InHouse', 'Help'];
+const MENU_ORDER = ['PM Projects', 'Marketing', 'Web', 'Cybernext InHouse', 'Help'];
 const menuRank = (item: NavItem): number => {
-  const label = isNavParent(item) ? item.label : SHEET_LABELS[item.id];
+  const label = isNavParent(item) ? item.label : (item.label ?? SHEET_LABELS[item.id]);
   const i = MENU_ORDER.indexOf(label);
   return i === -1 ? MENU_ORDER.length : i;
 };

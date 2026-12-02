@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
-import { PASSWORD, USERS, login, openPage, query, searchTasks, uniqueMark, type E2EUser } from './helpers';
+import { PASSWORD, TEST_LOCATION, USERS, login, openPage, query, searchTasks, uniqueMark, type E2EUser } from './helpers';
 import { SHEET_IDS, TAB_BANDWIDTH, PM_BANDWIDTH_SHEET_ID, TAB_PM_PROJECTS, MARKETING_TEAM_SHEET_ID, TAB_MARKETING_TASKS } from '../lib/config';
 
 // Deleting several rows at once: Tasks Assigned (Web) and PM Projects. The rows are inserted straight
@@ -9,7 +9,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 async function signIn(playwright: { request: { newContext: (o: { baseURL?: string }) => Promise<APIRequestContext> } }, baseURL: string | undefined, user: E2EUser) {
   const ctx = await playwright.request.newContext({ baseURL });
-  const res = await ctx.post('/api/login', { data: { identifier: user.loginWith === 'username' ? user.username : user.email, password: PASSWORD } });
+  const res = await ctx.post('/api/login', { data: { identifier: user.loginWith === 'username' ? user.username : user.email, password: PASSWORD, location: TEST_LOCATION } });
   expect(res.status()).toBe(200);
   return ctx;
 }

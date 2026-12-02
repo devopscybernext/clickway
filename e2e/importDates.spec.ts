@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { PASSWORD, USERS, login, openPage, query, searchTasks, uniqueMark } from './helpers';
+import { PASSWORD, TEST_LOCATION, USERS, login, openPage, query, searchTasks, uniqueMark } from './helpers';
 
 // Import Data: dates from an Excel sheet (they arrive as 2026-10-01) are stored the way each team writes
 // dates, so the tables, the Month filter and the date-based stats all read them.
@@ -9,7 +9,7 @@ const FETCH = { 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' };
 test('imported dates are stored in each team\'s format, unreadable ones are reported, and the rows show up', async ({ page, playwright, baseURL }) => {
   const project = uniqueMark('Import Dates');
   const admin = await playwright.request.newContext({ baseURL });
-  expect((await admin.post('/api/login', { data: { identifier: USERS.admin.username, password: PASSWORD } })).status()).toBe(200);
+  expect((await admin.post('/api/login', { data: { identifier: USERS.admin.username, password: PASSWORD, location: TEST_LOCATION } })).status()).toBe(200);
   const post = (team: string, mode: string, rows: string[][]) => admin.post('/api/import', { data: { team, mode, rows }, headers: FETCH });
   const webRows = [
     ['Timestamp', 'Project Name', 'Task Name', 'Deadline', 'Task Daily Bucket', 'Task Status Updation', 'PM Status'],

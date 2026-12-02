@@ -9,6 +9,7 @@
     "lint": "eslint",
     "db:migrate": "tsx scripts/db/migrate.ts",
     "db:set-password": "tsx scripts/db/set-password.ts",
+    "db:seed-maintenance": "tsx scripts/db/seed-maintenance.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

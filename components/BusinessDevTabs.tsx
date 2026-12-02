@@ -2,12 +2,11 @@
 
 import { NavLeaf } from '@/lib/auth';
 
-// The tabs on a Cybernext InHouse page. The sidebar opens Internal or Tools; the page shows that page's
-// sub pages as tabs (Internal: Websites, Case Studies, Brand Kit, Documentations, Holiday Calendar. Tools: Clock Room,
-// AI Tools, NextBot), only those the role may open. One tab alone is not worth a tab bar, so it is left out.
+// The tabs of a page that has sub pages: Internal (Websites, Case Studies, Documentations) and Documents. The side panel
+// opens the page; this bar switches between its sub pages. One tab alone is not worth a tab bar, so it is left out.
 
 export default function BusinessDevTabs({ pages, isTabActive, onNavigate }: {
-  pages: NavLeaf[];                          // the user's Cybernext InHouse pages, each with its tabs
+  pages: NavLeaf[];                          // the user's side-panel pages; those with tabs get the bar
   isTabActive: (tab: NavLeaf) => boolean;
   onNavigate: (tab: NavLeaf) => void;
 }) {

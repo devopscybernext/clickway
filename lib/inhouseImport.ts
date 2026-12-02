@@ -3,7 +3,7 @@ import { INHOUSE_SHEET_ID } from './config';
 // The Excel upload on the Cybernext InHouse tabs: which dataset each sub-tab
 // writes to, the columns its sheet should have, and the column that tells two rows
 // are the same entry (so a re-uploaded sheet doesn't add everything twice).
-export type InHouseImportTab = 'websites' | 'case-studies' | 'brand-kit' | 'documentations';
+export type InHouseImportTab = 'websites' | 'case-studies' | 'maintenance' | 'brand-kit' | 'documentations';
 
 export interface InHouseImportDef {
   label: string;
@@ -24,6 +24,11 @@ export const INHOUSE_IMPORT: Record<InHouseImportTab, InHouseImportDef> = {
     label: 'Case Studies', sheetId: INHOUSE_SHEET_ID, tab: 'Live Portfolio links', key: 'Website Name',
     headers: ['Website Name', 'Website Link', 'Platform', 'Category', 'Status', 'URL', 'Industry'],
     example: ['Example Co', 'https://example.com', 'Wordpress', 'Web Development', 'Live', 'https://cybernext.io/portfolio/example', 'Retail'],
+  },
+  'maintenance': {
+    label: 'Maintenance', sheetId: INHOUSE_SHEET_ID, tab: 'Maintenance', key: 'Name',
+    headers: ['Name', 'Status', 'Short Description', 'Website Link', 'Doc File', 'Platform', 'Category'],
+    example: ['Example Co', 'In Progress', 'Monthly updates, backups and security checks', 'https://example.com', 'https://drive.google.com/example', 'Wordpress', 'Monthly'],
   },
   'brand-kit': {
     label: 'Brand Kit', sheetId: INHOUSE_SHEET_ID, tab: 'Brand Kit', key: 'Name',

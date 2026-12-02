@@ -5,7 +5,7 @@ import { TOOLS_SHEET_ID, TAB_AI_TOOLS, TAB_HOLIDAY } from './config';
 // lists (AI Tools, Holiday Calendar): which dataset each is, and the fields its edit form shows. Used by the form
 // (components/EntryEditModal) and re-checked by /api/inhouse/edit. Super Admin and HM only (canEditInHouseEntries).
 
-export type EditKind = 'websites' | 'case-studies' | 'brand-kit' | 'documentations' | 'ai-tools' | 'holidays';
+export type EditKind = 'websites' | 'case-studies' | 'maintenance' | 'brand-kit' | 'documentations' | 'ai-tools' | 'holidays';
 
 export interface EditField {
   header: string;                         // the dataset's column
@@ -17,16 +17,20 @@ export interface EditField {
 
 export interface EditDef {
   label: string;
+  canAdd?: boolean;   // new entries can be added here too (Websites, Case Studies, Maintenance, Brand Kit, Documentations)
   sheetId: string;
   tab: string;
   fields: EditField[];
 }
 
 const STATUS_CHOICES = ['Live', 'Not working', 'Development Server', 'Review', 'Expired'];
+// Maintenance: where the work on a site stands, and how often it is looked after
+const MAINTENANCE_STATUS = ['Pending', 'In Progress', 'In Review', 'Complete'];
+const MAINTENANCE_CATEGORY = ['Weekly', 'Monthly', 'Quarterly', '6 Months', 'Yearly'];
 
 export const EDIT_KINDS: Record<EditKind, EditDef> = {
   'websites': {
-    label: 'Website', sheetId: INHOUSE_IMPORT['websites'].sheetId, tab: INHOUSE_IMPORT['websites'].tab,
+    label: 'Website', canAdd: true, sheetId: INHOUSE_IMPORT['websites'].sheetId, tab: INHOUSE_IMPORT['websites'].tab,
     fields: [
       { header: 'Website Name', required: true },
       { header: 'Website Link', kind: 'url' },
@@ -36,7 +40,7 @@ export const EDIT_KINDS: Record<EditKind, EditDef> = {
     ],
   },
   'case-studies': {
-    label: 'Case Study', sheetId: INHOUSE_IMPORT['case-studies'].sheetId, tab: INHOUSE_IMPORT['case-studies'].tab,
+    label: 'Case Study', canAdd: true, sheetId: INHOUSE_IMPORT['case-studies'].sheetId, tab: INHOUSE_IMPORT['case-studies'].tab,
     fields: [
       { header: 'Website Name', required: true },
       { header: 'Website Link', kind: 'url' },
@@ -47,12 +51,24 @@ export const EDIT_KINDS: Record<EditKind, EditDef> = {
       { header: 'Industry' },
     ],
   },
+  'maintenance': {
+    label: 'Maintenance site', canAdd: true, sheetId: INHOUSE_IMPORT['maintenance'].sheetId, tab: INHOUSE_IMPORT['maintenance'].tab,
+    fields: [
+      { header: 'Name', required: true },
+      { header: 'Status', kind: 'choice', options: MAINTENANCE_STATUS },
+      { header: 'Short Description', kind: 'long', hint: 'What we do for this site' },
+      { header: 'Website Link', kind: 'url', hint: 'The Visit Website button' },
+      { header: 'Doc File', kind: 'url', hint: 'The Doc File button: a link to the document' },
+      { header: 'Platform' },
+      { header: 'Category', kind: 'choice', options: MAINTENANCE_CATEGORY, hint: 'How often we look after it' },
+    ],
+  },
   'brand-kit': {
-    label: 'Brand Kit item', sheetId: INHOUSE_IMPORT['brand-kit'].sheetId, tab: INHOUSE_IMPORT['brand-kit'].tab,
+    label: 'Brand Kit item', canAdd: true, sheetId: INHOUSE_IMPORT['brand-kit'].sheetId, tab: INHOUSE_IMPORT['brand-kit'].tab,
     fields: [{ header: 'Name', required: true }, { header: 'Destination', hint: 'Where the link goes, e.g. Google Drive' }, { header: 'URL', kind: 'url' }],
   },
   'documentations': {
-    label: 'Document', sheetId: INHOUSE_IMPORT['documentations'].sheetId, tab: INHOUSE_IMPORT['documentations'].tab,
+    label: 'Document', canAdd: true, sheetId: INHOUSE_IMPORT['documentations'].sheetId, tab: INHOUSE_IMPORT['documentations'].tab,
     fields: [{ header: 'Name', required: true }, { header: 'Destination', hint: 'Where the link goes, e.g. Google Drive' }, { header: 'URL', kind: 'url' }],
   },
   'ai-tools': {

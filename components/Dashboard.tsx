@@ -4,13 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SheetData } from '@/lib/dataStore';
 import { SHEET_IDS, TOOLS_SHEET_ID, PM_BANDWIDTH_SHEET_ID, MARKETING_TEAM_SHEET_ID, TAB_MARKETING_TASKS, MARKETING_STATUS_OPTIONS, MARKETING_TODAY_BUCKET_SET_OPTIONS, TAB_BANDWIDTH, LEAVE_SHEET_ID, TAB_LEAVE, RANGE_LEAVE, RANGE_LEADERBOARD, RANGE_NEWS, RANGE_HOLIDAY, RANGE_AI_TOOLS, RANGE_QA_TESTING, TAB_QA_TESTING } from '@/lib/config';
 
-import { AuthUser, SheetId, Team, NavLeaf, getNavItems, isNavParent, BUSINESS_DEV, getFirstNavLeaf, isAdminTierRole, isPmTierRole, isTeamAdminTierRole, isIndividualTierRole, getLockedTeam, canSeeInHouseFull, canManageUsers, canManageInHouseData, canEditInHouseEntries, canDeletePmProjects, canAddLeaderboardFeedback, opensTasksAssignedForNewTask, canManageHelp, canEditEveryColumn } from '@/lib/auth';
+import { AuthUser, SheetId, Team, NavLeaf, getNavItems, isNavParent, getFirstNavLeaf, isAdminTierRole, isPmTierRole, isTeamAdminTierRole, isIndividualTierRole, getLockedTeam, canSeeInHouseFull, canSeeInternal, canSeeMaintenance, canManageUsers, canManageInHouseData, canEditInHouseEntries, canDeletePmProjects, canAddLeaderboardFeedback, opensTasksAssignedForNewTask, canManageHelp, canEditEveryColumn } from '@/lib/auth';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import InHouse, { type InHouseSubTab } from './InHouse';
 import BusinessDevTabs from './BusinessDevTabs';
 import Help, { type HelpSubTab } from './Help';
-import NextBot from './NextBot';
 import SpecificCharts, { ResourceOverview, PmStatusOverview, KpiCards, ResourceStatusGrid, TeamWorkloadCards, MyWorkloadSummary, InsightCards, PmStatusChart, ResourceBandwidthChips, SubDept } from './SpecificCharts';
 import FilteredDataTable from './FilteredDataTable';
 import SearchFilter from './SearchFilter';
@@ -334,7 +333,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
   const [entryRefreshKey, setEntryRefreshKey] = useState(0);
   const [analysisSubTab, setAnalysisSubTab] = useState<'resources' | 'pm'>('resources');
   const [toolsSubTab, setToolsSubTab] = useState<'clock' | 'holiday' | 'ai'>('clock');
-  const [inHouseSubTab, setInHouseSubTab] = useState<InHouseSubTab | 'nextbot'>('websites');
+  const [inHouseSubTab, setInHouseSubTab] = useState<InHouseSubTab>('websites');
   const [projectsSubTab, setProjectsSubTab] = useState<ProjectsSubTab>('projects');
   const [projectsFocus, setProjectsFocus] = useState<{ projectId: number; n: number; members?: boolean } | undefined>(undefined);
   // Projects menu from Admin Portal → Projects settings (hidden without access, Templates with full access)
@@ -751,7 +750,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
     if (leaf.team) { setNavTeam(leaf.team); setAnalyticsSubDept('all'); }
     if (leaf.id === '11' && leaf.subTab) setPmBandwidthSubTab(leaf.subTab as 'current' | 'archive' | 'mine' | 'closed' | 'dashboard');
     if (leaf.id === '14' && leaf.subTab) setToolsSubTab(leaf.subTab as 'clock' | 'holiday' | 'ai');
-    if (leaf.id === '17' && leaf.subTab) setInHouseSubTab(leaf.subTab as InHouseSubTab | 'nextbot');
+    if (leaf.id === '17' && leaf.subTab) setInHouseSubTab(leaf.subTab as InHouseSubTab);
     if (leaf.id === '18' && leaf.subTab) setHelpSubTab(leaf.subTab as HelpSubTab);
     if (leaf.id === '21' && leaf.subTab) setProjectsSubTab(leaf.subTab as ProjectsSubTab);
     setSearchTerm('');
@@ -1209,10 +1208,10 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
             </section>
           )}
 
-          {/* ── Cybernext InHouse (Internal / Tools / Documents): the sub pages of the open page, as tabs ── */}
+          {/* ── Internal and Documents: the sub pages of the open page, as tabs ── */}
           {(isTools || isInHouse || isProjects) && (
             <BusinessDevTabs
-              pages={(getNavItems(navUser).find(i => isNavParent(i) && i.label === BUSINESS_DEV) as { children: NavLeaf[] } | undefined)?.children ?? []}
+              pages={getNavItems(navUser).flatMap(i => (isNavParent(i) ? i.children : [i]))}
               isTabActive={leaf => selectedSheet === leaf.id && leaf.subTab === (leaf.id === '14' ? toolsSubTab : leaf.id === '21' ? (projectsSubTab === 'documents' ? 'projects' : projectsSubTab) : inHouseSubTab)}
               onNavigate={handleSheetChange}
             />
@@ -1304,10 +1303,10 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
           {/* ── Cybernext InHouse: our websites and case studies as cards (no panel behind them) ── */}
           {isInHouse && (() => {
             // Everyone gets Brand Kit; the other sub-tabs are HM / Admin only
-            const subTab = canSeeInHouseFull(user.role) ? inHouseSubTab : 'brand-kit';
-            return subTab === 'nextbot'
-              ? <section className="cn-card rounded-lg border transition-colors" style={{ background: 'var(--cn-bg-card)', borderColor: 'var(--cn-border)' }}><NextBot /></section>
-              : <InHouse subTab={subTab} refreshKey={lastUpdated} canUpload={canManageInHouseData(user.role)} canEdit={canEditInHouseEntries(user.role)} />;
+            const internalTab = inHouseSubTab === 'websites' || inHouseSubTab === 'case-studies' || inHouseSubTab === 'documentations';
+            const allowed = inHouseSubTab === 'brand-kit' || (internalTab && canSeeInternal(user.role)) || (inHouseSubTab === 'maintenance' && canSeeMaintenance(user.role));
+            const subTab = allowed ? inHouseSubTab : 'brand-kit';
+            return <InHouse subTab={subTab} refreshKey={lastUpdated} canUpload={canManageInHouseData(user.role)} canEdit={canEditInHouseEntries(user.role)} />;
           })()}
 
           {/* ── Projects: shared Google Drive documents per project (components/projects) ── */}

@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'crypto';
-import { PASSWORD, USERS, query, type E2EUser } from './helpers';
+import { PASSWORD, TEST_LOCATION, USERS, query, type E2EUser } from './helpers';
 import { SHEET_IDS, TOOLS_SHEET_ID, USER_DETAILS_SHEET_ID, LEAVE_SHEET_ID } from '../lib/config';
 
 // Server-side rules, checked without the UI.
@@ -11,7 +11,7 @@ const dataUrl = (sheetId: string, range: string) =>
 
 async function signIn(request: APIRequestContext, user: E2EUser) {
   const res = await request.post('/api/login', {
-    data: { identifier: user.loginWith === 'username' ? user.username : user.email, password: PASSWORD },
+    data: { identifier: user.loginWith === 'username' ? user.username : user.email, password: PASSWORD, location: TEST_LOCATION },
   });
   expect(res.status()).toBe(200);
 }

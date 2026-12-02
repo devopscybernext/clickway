@@ -131,6 +131,12 @@ export const DATASETS: Dataset[] = [
     headers: ['Website Name', 'Website Link', 'Platform', 'Status', 'Industry'],
   },
   {
+    // The websites Cybernext looks after under a maintenance plan (Cybernext InHouse > Internal > Maintenance)
+    table: 'inhouse_maintenance',
+    sources: [{ sheetId: INHOUSE_SHEET_ID, tab: 'Maintenance' }],
+    headers: ['Name', 'Status', 'Short Description', 'Website Link', 'Doc File', 'Platform', 'Category'],
+  },
+  {
     table: 'inhouse_brand_kit',
     sources: [{ sheetId: INHOUSE_SHEET_ID, tab: 'Brand Kit' }],
     headers: ['Name', 'Destination', 'URL'],

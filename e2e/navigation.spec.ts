@@ -8,13 +8,12 @@ const ADMIN_PAGES: [string, string?][] = [
   ['Web', 'Add Task'], ['Web', 'Report'], ['Web', 'Import Data'],
   ['Marketing', 'Dashboard'], ['Marketing', 'Tasks Assigned'], ['Marketing', 'Tasks Overview'], ['Marketing', 'Add Task'], ['Marketing', 'Report'], ['Marketing', 'Import Data'],
   ['PM Projects', 'Current Month'], ['PM Projects', 'Previous Months'], ['PM Projects', 'Closed Project'],
-  ['Leave Status'],
-  ['Cybernext InHouse', 'Internal'], ['Cybernext InHouse', 'Tools'],
+  ['Cybernext InHouse', 'Leave Status'],
+  ['Cybernext InHouse', 'Internal'], ['Cybernext InHouse', 'Brand Kit'], ['Cybernext InHouse', 'Maintenance'], ['Cybernext InHouse', 'Holiday Calendar'], ['Cybernext InHouse', 'Clock Room'], ['Cybernext InHouse', 'AI Tools'],
 ];
-// Cybernext InHouse: each page shows its sub pages as tabs
+// Internal: one page whose sub pages are tabs
 const BD_TABS: Record<string, string[]> = {
-  'Internal': ['Websites', 'Case Studies', 'Brand Kit', 'Documentations', 'Holiday Calendar'],
-  'Tools': ['Clock Room', 'AI Tools', 'NextBot'],
+  'Internal': ['Websites', 'Case Studies', 'Documentations'],
 };
 
 test('every admin page loads without errors', async ({ page }) => {
@@ -36,7 +35,7 @@ test('every admin page loads without errors', async ({ page }) => {
       await page.waitForLoadState('networkidle');
       expect(failures, `problems while opening ${section} ${leaf ?? ''}`).toEqual([]);
     });
-    if (section === 'Cybernext InHouse' && leaf) {
+    if (section === 'Cybernext InHouse' && leaf === 'Internal') {
       for (const tab of BD_TABS[leaf]) {
         await test.step(`${leaf} tab → ${tab}`, async () => {
           await page.getByRole('tab', { name: tab, exact: true }).click();
@@ -65,7 +64,7 @@ test('the main lists show data from the database', async ({ page }) => {
   await openPage(page, 'Marketing', 'Tasks Assigned');
   await expect(page.getByText(/\b\d+ records\b/).first()).toBeVisible();
 
-  await openPage(page, 'Leave Status');
+  await openPage(page, 'Cybernext InHouse', 'Leave Status');
   await expect(page.getByRole('table').first()).toBeVisible();
   expect(await page.getByRole('row').count()).toBeGreaterThan(5);
 });

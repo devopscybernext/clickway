@@ -26,20 +26,20 @@ test('a team member sees only their own pages, and is refused elsewhere', async 
 
   const api = page.request;
   const json = { 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' };
-  // Cybernext InHouse is open to everyone, but a team member only gets Brand Kit and Holiday Calendar on
-  // Internal, and Clock Room and AI Tools on Tools (no Websites, Case Studies, Documentations, NextBot)
-  await openPage(page, 'Cybernext InHouse', 'Internal');
-  await expect(page.getByRole('tab', { name: 'Brand Kit', exact: true })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Holiday Calendar', exact: true })).toBeVisible();
-  await openPage(page, 'Cybernext InHouse', 'Tools');
-  await expect(page.getByRole('tab', { name: 'Clock Room', exact: true })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'AI Tools', exact: true })).toBeVisible();
-  for (const hidden of ['Websites', 'Case Studies', 'Documentations', 'NextBot']) {
+  // The side panel's Cybernext InHouse is open to everyone, but a team member only gets Brand Kit, Project Documents,
+  // Maintenance, Holiday Calendar and the Tools (Clock Room, AI Tools): no Internal, Websites, Case Studies, Documentations
+  const sideNav = page.getByRole('navigation');
+  await openPage(page, 'Cybernext InHouse', 'Brand Kit');   // opens the section
+  for (const present of ['Brand Kit', 'Project Documents', 'Maintenance', 'Holiday Calendar', 'Clock Room', 'AI Tools']) {
+    await expect(sideNav.getByRole('button', { name: present, exact: true })).toBeVisible();
+  }
+  for (const hidden of ['Internal', 'Websites', 'Case Studies', 'Documentations']) {
+    await expect(sideNav.getByRole('button', { name: hidden, exact: true })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: hidden, exact: true })).toHaveCount(0);
   }
   const inhouse = await api.get('/api/inhouse', { headers: json });
   expect(inhouse.status()).toBe(200);
-  expect(Object.keys(await inhouse.json()).sort()).toEqual(['brandKit', 'success']);
+  expect(Object.keys(await inhouse.json()).sort()).toEqual(['brandKit', 'maintenance', 'success']);
   expect((await api.get('/api/admin-users', { headers: json })).status()).toBe(401);
   const form = await api.post('/api/forms', { data: { form: 'web-task', submissionId: randomUUID(), answers: {} } });
   expect(form.status()).toBe(403);

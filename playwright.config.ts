@@ -18,6 +18,9 @@ export default defineConfig({
     baseURL,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    // Signing in now asks the browser for the user's location (components/AuthGate.tsx): the tests allow it
+    permissions: ['geolocation'],
+    geolocation: { latitude: 28.6139, longitude: 77.209 },
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
   webServer: {

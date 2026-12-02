@@ -56,11 +56,12 @@ test('the HM edits a website, a case study, a brand kit item and a document', as
     await editEntry(page, `${mark} case`, { 'Category': 'Marketing', 'URL': 'https://new.example.com/case' });
     expect(await cell('inhouse_case_studies', ids.c, 'category')).toBe('Marketing');
 
-    await page.getByRole('tab', { name: 'Brand Kit', exact: true }).click();
+    await openPage(page, 'Cybernext InHouse', 'Brand Kit');
     await search(`${mark} kit`);
     await editEntry(page, `${mark} kit`, { 'Destination': 'Figma' });
     expect(await cell('inhouse_brand_kit', ids.b, 'destination')).toBe('Figma');
 
+    await openPage(page, 'Cybernext InHouse', 'Internal');
     await page.getByRole('tab', { name: 'Documentations', exact: true }).click();
     await search(`${mark} doc`);
     await editEntry(page, `${mark} doc`, { 'Name': `${mark} doc v2` });
@@ -83,16 +84,14 @@ test('the HM edits an AI tool and a holiday', async ({ page }) => {
   const holidayId = await ins('holidays', TOOLS_SHEET_ID, TAB_HOLIDAY, { name: `${mark} day`, date: `15/06/${year}`, day: 'Monday' });
   try {
     await login(page, USERS.admin);
-    await openPage(page, 'Cybernext InHouse', 'Tools');
-    await page.getByRole('tab', { name: 'AI Tools', exact: true }).click();
+    await openPage(page, 'Cybernext InHouse', 'AI Tools');
     await page.getByPlaceholder(/Search tools/).fill(mark);
     await editEntry(page, mark, { 'Short Description': 'new words', 'Price': 'Premium', 'PM Focus': 'Yes' });
     await expect(page.getByText('new words')).toBeVisible();
     expect(await cell('ai_tools', toolId, 'price')).toBe('Premium');
     expect(await cell('ai_tools', toolId, 'pm_focus')).toBe('Yes');
 
-    await openPage(page, 'Cybernext InHouse', 'Internal');
-    await page.getByRole('tab', { name: 'Holiday Calendar', exact: true }).click();
+    await openPage(page, 'Cybernext InHouse', 'Holiday Calendar');
     await editEntry(page, `${mark} day`, { 'Name': `${mark} day renamed`, 'Day': 'Tuesday' });
     await expect(page.getByText(`${mark} day renamed`)).toBeVisible();
     expect(await cell('holidays', holidayId, 'day')).toBe('Tuesday');
@@ -118,7 +117,7 @@ test('the form refuses bad input, and only Super Admin and HM can edit', async (
     // a team member has no edit buttons and the API says no
     const member = await (await browser.newContext()).newPage();
     await login(member, USERS.team);
-    await openPage(member, 'Cybernext InHouse', 'Internal');
+    await openPage(member, 'Cybernext InHouse', 'Brand Kit');
     await expect(member.getByTestId('edit-toggle')).toHaveCount(0);
     await expect(member.getByTestId('edit-entry')).toHaveCount(0);
     expect((await post(member, { Name: 'hacked' })).status()).toBe(403);
@@ -149,8 +148,7 @@ test('the HM deletes an entry after confirming; a team member cannot', async ({ 
   const count = async (id: number) => Number((await query<{ n: number }[]>('SELECT COUNT(*) AS n FROM inhouse_brand_kit WHERE id = ?', [id]))[0].n);
   try {
     await login(page, USERS.admin);
-    await openPage(page, 'Cybernext InHouse', 'Internal');
-    await page.getByRole('tab', { name: 'Brand Kit', exact: true }).click();
+    await openPage(page, 'Cybernext InHouse', 'Brand Kit');
     await page.getByRole('textbox', { name: /^Search/ }).fill(mark);
     await page.getByTestId('edit-toggle').click();
 
@@ -176,7 +174,7 @@ test('the HM deletes an entry after confirming; a team member cannot', async ({ 
     // a team member: no buttons, and the API says no
     const member = await (await browser.newContext()).newPage();
     await login(member, USERS.team);
-    await openPage(member, 'Cybernext InHouse', 'Internal');
+    await openPage(member, 'Cybernext InHouse', 'Brand Kit');
     await expect(member.getByTestId('delete-entry')).toHaveCount(0);
     const res = await member.request.post('/api/inhouse/edit', { data: { kind: 'brand-kit', action: 'delete', row: keep }, headers: { 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' } });
     expect(res.status()).toBe(403);
@@ -193,20 +191,132 @@ test('Export Excel downloads every entry of each list', async ({ page, browser }
     const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-excel').click()]);
     return file;
   };
-  await openPage(page, 'Cybernext InHouse', 'Internal');
-  for (const [tab, name] of [['Websites', 'websites'], ['Case Studies', 'case-studies'], ['Brand Kit', 'brand-kit'], ['Documentations', 'documentations'], ['Holiday Calendar', 'holidays']] as const) {
+  for (const [tab, name] of [['Websites', 'websites'], ['Case Studies', 'case-studies'], ['Documentations', 'documentations']] as const) {
+    await openPage(page, 'Cybernext InHouse', 'Internal');
     await page.getByRole('tab', { name: tab, exact: true }).click();
     const file = await download();
     expect(file.suggestedFilename(), tab).toMatch(new RegExp(String.raw`^cybernext-${name}-\d{4}-\d{2}-\d{2}\.xlsx$`));
   }
-  await openPage(page, 'Cybernext InHouse', 'Tools');
-  await page.getByRole('tab', { name: 'AI Tools', exact: true }).click();
+  for (const [leaf, name] of [['Maintenance', 'maintenance'], ['Brand Kit', 'brand-kit'], ['Holiday Calendar', 'holidays']] as const) {
+    await openPage(page, 'Cybernext InHouse', leaf);
+    const file = await download();
+    expect(file.suggestedFilename(), leaf).toMatch(new RegExp(String.raw`^cybernext-${name}-\d{4}-\d{2}-\d{2}\.xlsx$`));
+  }
+  await openPage(page, 'Cybernext InHouse', 'AI Tools');
   expect((await download()).suggestedFilename()).toMatch(/^cybernext-ai-tools-\d{4}-\d{2}-\d{2}\.xlsx$/);
 
   // a team member has no export button
   const member = await (await browser.newContext()).newPage();
   await login(member, USERS.team);
-  await openPage(member, 'Cybernext InHouse', 'Internal');
+  await openPage(member, 'Cybernext InHouse', 'Brand Kit');
   await expect(member.getByTestId('export-excel')).toHaveCount(0);
   await member.context().close();
+});
+
+test('Maintenance: the HM adds a site, edits it and deletes it; others cannot', async ({ page, browser }) => {
+  const mark = uniqueMark('Maint');
+  const m = INHOUSE_IMPORT['maintenance'];
+  const ids = () => query<{ id: number; status: string; doc_file: string; website_link: string }[]>('SELECT id, status, doc_file, website_link FROM inhouse_maintenance WHERE name = ?', [mark]);
+  const json = { 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' };
+  try {
+    await login(page, USERS.admin);
+    await openPage(page, 'Cybernext InHouse', 'Maintenance');   // its own page in the side panel, after Documents
+    await expect(page.getByTestId('add-entry')).toBeVisible();                  // the Add New button is always there for Super Admin and HM
+    await expect(page.getByTestId('edit-entry')).toHaveCount(0);                // while the pencils wait for Edit
+    await page.getByTestId('edit-toggle').click();
+
+    // add: the form takes the six fields
+    await page.getByTestId('add-entry').click();
+    const dialog = page.getByRole('dialog', { name: /^Add Maintenance site/ });
+    await dialog.getByLabel('Name').fill(mark);
+    await expect(dialog.getByLabel('Status').locator('option')).toHaveText(['—', 'Pending', 'In Progress', 'In Review', 'Complete']);
+    await expect(dialog.getByLabel('Category').locator('option')).toHaveText(['—', 'Weekly', 'Monthly', 'Quarterly', '6 Months', 'Yearly']);
+    await dialog.getByLabel('Status').selectOption('In Progress');
+    await dialog.getByLabel('Short Description').fill('Backups and updates every month');
+    await dialog.getByLabel('Website Link').fill('site.example.com');
+    await dialog.getByLabel('Doc File').fill('https://docs.example.com/plan');
+    await dialog.getByLabel('Platform').fill('Wordpress');
+    await dialog.getByLabel('Category').selectOption('Quarterly');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+
+    // the new card: description, both buttons as links, the two tags
+    await page.getByRole('textbox', { name: /^Search/ }).fill(mark);
+    const card = page.locator('article', { hasText: mark });
+    await expect(card.getByText('Backups and updates every month')).toBeVisible();
+    await expect(card.getByRole('link', { name: 'Visit Website' })).toHaveAttribute('href', 'https://site.example.com/');
+    await expect(card.getByRole('link', { name: 'Doc File' })).toHaveAttribute('href', 'https://docs.example.com/plan');
+    await expect(card.getByText('Quarterly')).toBeVisible();
+    expect((await ids())).toHaveLength(1);
+
+    // edit: the status
+    await page.getByRole('button', { name: `Edit ${mark}`, exact: true }).click();
+    await page.getByRole('dialog').getByLabel('Status').selectOption('Complete');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await expect.poll(async () => (await ids())[0]?.status).toBe('Complete');
+    await expect(card.getByText('Complete')).toBeVisible();
+
+    // delete, after confirming
+    await page.getByRole('button', { name: `Delete ${mark}`, exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.locator('article', { hasText: mark })).toHaveCount(0);
+    expect(await ids()).toHaveLength(0);
+
+    // the rules: a name is required, only the InHouse lists take new entries, only Super Admin and HM may
+    const post = (p: Page, data: Record<string, unknown>) => p.request.post('/api/inhouse/edit', { data, headers: json });
+    expect((await post(page, { kind: 'maintenance', action: 'add', values: { Name: '  ' } })).status()).toBe(422);
+    expect((await post(page, { kind: 'maintenance', action: 'add', values: { Name: mark, 'Doc File': 'javascript:alert(1)' } })).status()).toBe(422);
+    expect((await post(page, { kind: 'ai-tools', action: 'add', values: { 'Tool Name': mark, URL: 'https://x.example.com' } })).status()).toBe(400);   // AI Tools and Holiday Calendar take no new entries here
+    const member = await (await browser.newContext()).newPage();
+    await login(member, USERS.team);
+    expect((await post(member, { kind: 'maintenance', action: 'add', values: { Name: mark } })).status()).toBe(403);
+    // the Web team sees the page (Maintenance is open to them) but cannot change anything
+    await openPage(member, 'Cybernext InHouse', 'Maintenance');
+    await expect(member.locator('article').first()).toBeVisible();
+    for (const id of ['add-entry', 'edit-toggle', 'export-excel', 'edit-entry', 'delete-entry']) await expect(member.getByTestId(id), id).toHaveCount(0);
+    await member.context().close();
+    expect(await ids()).toHaveLength(0);
+  } finally {
+    await query('DELETE FROM inhouse_maintenance WHERE name = ?', [mark]);
+    void m;
+  }
+});
+
+test('Add New is on Websites, Case Studies, Brand Kit and Documentations too', async ({ page }) => {
+  const mark = uniqueMark('InH Add');
+  const count = async (table: string, col: string) => Number((await query<{ n: number }[]>(`SELECT COUNT(*) AS n FROM ${table} WHERE ${col} = ?`, [mark]))[0].n);
+  try {
+    await login(page, USERS.admin);
+    const add = async (tab: string, fields: Record<string, string>, label: string) => {
+      // Brand Kit is a page of its own in the side panel; the others are tabs of Internal
+      if (tab === 'Brand Kit') await openPage(page, 'Cybernext InHouse', 'Brand Kit');
+      else { await openPage(page, 'Cybernext InHouse', 'Internal'); await page.getByRole('tab', { name: tab, exact: true }).click(); }
+      await page.getByTestId('add-entry').click();
+      const dialog = page.getByRole('dialog', { name: new RegExp(`^Add ${label}`) });
+      for (const [field, value] of Object.entries(fields)) await dialog.getByLabel(new RegExp('^' + field + '( [*])?$')).fill(value);
+      await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+    };
+    await add('Websites', { 'Website Name': mark, 'Website Link': 'site.example.com', Platform: 'Wordpress', Industry: 'Retail' }, 'Website');
+    await add('Case Studies', { 'Website Name': mark, URL: 'https://example.com/case' }, 'Case Study');
+    await add('Brand Kit', { Name: mark, Destination: 'Figma', URL: 'https://example.com/kit' }, 'Brand Kit item');
+    await add('Documentations', { Name: mark, URL: 'https://example.com/doc' }, 'Document');
+    expect(await count('inhouse_websites', 'website_name')).toBe(1);
+    expect(await count('inhouse_case_studies', 'website_name')).toBe(1);
+    expect(await count('inhouse_brand_kit', 'name')).toBe(1);
+    expect(await count('inhouse_documentations', 'name')).toBe(1);
+    // the new Website shows on its tab, with the link made into a web address
+    await openPage(page, 'Cybernext InHouse', 'Internal');
+    await page.getByRole('tab', { name: 'Websites', exact: true }).click();
+    await page.getByRole('textbox', { name: /^Search/ }).fill(mark);
+    await expect(page.getByRole('heading', { name: mark })).toBeVisible();
+    expect((await query<{ website_link: string }[]>('SELECT website_link FROM inhouse_websites WHERE website_name = ?', [mark]))[0].website_link).toBe('https://site.example.com');
+    // AI Tools and Holiday Calendar have no Add New
+    await openPage(page, 'Cybernext InHouse', 'Holiday Calendar');
+    await expect(page.getByTestId('add-entry')).toHaveCount(0);
+  } finally {
+    for (const [t, c] of [['inhouse_websites', 'website_name'], ['inhouse_case_studies', 'website_name'], ['inhouse_brand_kit', 'name'], ['inhouse_documentations', 'name']]) {
+      await query(`DELETE FROM ${t} WHERE ${c} = ?`, [mark]);
+    }
+  }
 });

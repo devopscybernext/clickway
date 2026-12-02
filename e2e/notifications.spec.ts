@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'crypto';
-import { PASSWORD, USERS, login, query, type E2EUser } from './helpers';
+import { PASSWORD, TEST_LOCATION, USERS, login, query, type E2EUser } from './helpers';
 import { SHEET_IDS, TAB_BANDWIDTH } from '../lib/config';
 import { findDataset } from '../lib/data/datasets';
 
@@ -13,7 +13,7 @@ const col = (h: string) => ds.headers.indexOf(h);
 
 async function signIn(playwright: { request: { newContext: (o: { baseURL?: string }) => Promise<APIRequestContext> } }, baseURL: string | undefined, user: E2EUser) {
   const ctx = await playwright.request.newContext({ baseURL });
-  const res = await ctx.post('/api/login', { data: { identifier: user.loginWith === 'username' ? user.username : user.email, password: PASSWORD } });
+  const res = await ctx.post('/api/login', { data: { identifier: user.loginWith === 'username' ? user.username : user.email, password: PASSWORD, location: TEST_LOCATION } });
   expect(res.status()).toBe(200);
   return ctx;
 }

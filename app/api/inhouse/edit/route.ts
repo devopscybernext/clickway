@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifySession, COOKIE_NAME } from '@/lib/session';
 import { fetchSheetData, updateSheetCell, deleteSheetRow, DataError } from '@/lib/dataStore';
 import { findDataset } from '@/lib/data/datasets';
+import { insertRow } from '@/lib/data/mysql';
 import { canEditInHouseEntries } from '@/lib/auth';
 import { EDIT_KINDS, EditKind, normalizeLink } from '@/lib/inhouseEdit';
 import { MAX_CELL } from '@/lib/inhouseImport';
@@ -11,6 +12,7 @@ export const runtime = 'nodejs';
 // Edit or delete one entry of Cybernext InHouse (Websites, Case Studies, Brand Kit, Documentations) or of the Tools lists
 // (AI Tools, Holiday Calendar). Body: { kind, row, values } — row is the entry's __row handle, values the fields
 // to set by column name. Only the cells that really changed are written (each one is logged in change_log).
+// With action 'add' (the Cybernext InHouse lists, not AI Tools or Holiday Calendar) a new entry is created from values.
 // With action 'delete' the entry is removed for good (what it held is kept in change_log); no values are needed.
 // Super Admin and HM only.
 export async function POST(req: NextRequest) {
@@ -19,11 +21,12 @@ export async function POST(req: NextRequest) {
   if (!canEditInHouseEntries(user.role)) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
 
   const body = await req.json().catch(() => ({})) as { kind?: string; action?: string; row?: number; values?: Record<string, unknown> };
+  const adding = body.action === 'add';
   const def = body.kind && body.kind in EDIT_KINDS ? EDIT_KINDS[body.kind as EditKind] : undefined;
   const ds = def && findDataset(def.sheetId, def.tab);
   const row = Number(body.row);
   const deleting = body.action === 'delete';
-  if (!def || !ds || !Number.isInteger(row) || row < 1 || (!deleting && (!body.values || typeof body.values !== 'object'))) {
+  if (!def || !ds || (!adding && !Number.isInteger(row)) || (!adding && row < 1) || (!deleting && (!body.values || typeof body.values !== 'object'))) {
     return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
   }
   if (deleting) {
@@ -56,6 +59,17 @@ export async function POST(req: NextRequest) {
     clean[f.header] = v;
   }
   if (Object.keys(errors).length > 0) return NextResponse.json({ success: false, error: 'Check the highlighted fields', errors }, { status: 422 });
+
+  if (adding) {
+    if (!def.canAdd) return NextResponse.json({ success: false, error: 'New entries cannot be added here' }, { status: 400 });
+    try {
+      const { id } = await insertRow(def.sheetId, def.tab, clean, null);
+      return NextResponse.json({ success: true, id });
+    } catch (err: unknown) {
+      console.error('[inhouse-add]', err);
+      return NextResponse.json({ success: false, error: err instanceof Error ? err.message : 'Unknown error' }, { status: 500 });
+    }
+  }
 
   try {
     const { data } = await fetchSheetData(def.sheetId, `'${def.tab}'!A1:Z10000`);

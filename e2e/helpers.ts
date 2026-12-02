@@ -6,6 +6,8 @@ import { expect, type Page } from '@playwright/test';
 loadEnvConfig(process.cwd());
 
 export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
+// Signing in needs the browser's location (the API takes it in the body; the browser tests allow geolocation instead)
+export const TEST_LOCATION = { latitude: 28.6139, longitude: 77.209, accuracy: 20 };
 export const PASSWORD = 'E2E-local-only-Passw0rd!';
 
 // Temporary users created by global-setup and deleted by global-teardown.
@@ -72,7 +74,7 @@ export async function login(page: Page, user: E2EUser): Promise<void> {
 // if a page is named, clicks it.
 export const TOP_BAR_MENUS = ['Help'];
 export async function openTopMenu(page: Page, menu: string, leaf?: string): Promise<void> {
-  // Help is a section of the profile dropdown (top right); Cybernext InHouse is its own button
+  // Help is a section of the profile dropdown (top right); InHouse and Tools are side-panel sections
   const button = menu === 'Help' ? page.getByTestId('profile-menu') : page.getByRole('banner').getByRole('button', { name: menu, exact: true });
   await expect(button).toBeVisible();
   await button.click();
