@@ -220,7 +220,12 @@ export function useGenerate(onClose: () => void) {
       await task();
       onClose();
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not generate the report. Please try again.');
+      const msg = e instanceof Error ? e.message : '';
+      // The PDF and Excel writers load on demand. If the dashboard was updated while this page was open, the file
+      // they were meant to come from is gone: say what to do instead of showing the raw "Failed to load chunk".
+      setError(/failed to load chunk|chunkloaderror|loading chunk|dynamically imported module/i.test(msg)
+        ? 'The dashboard was updated while this page was open. Reload the page (Ctrl+Shift+R) and generate the report again.'
+        : msg || 'Could not generate the report. Please try again.');
       setBusy(false);
     }
   };
